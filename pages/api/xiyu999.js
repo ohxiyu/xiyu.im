@@ -9,6 +9,7 @@ import { cachePolicy } from '@/lib/xiyu999/freshness'
  *   paxg：PriceUSD（1 PAXG ≈ 1 金衡盎司黄金，用来算比特币/黄金市值比）
  * Coin Metrics 按 UTC 日收盘出日线，发布时间不固定。缓存时长按"有没有拿到昨天的数据"来定，
  * 见 lib/xiyu999/freshness.js：拿到了就缓存到下一个 UTC 0:30，没拿到就每 10 分钟重取。
+ * 没人访问时这里不会自己跑，所以有 .github/workflows/xiyu999-refresh.yml 定时访问，保证每天自动更新。
  */
 
 const CM = 'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics'
