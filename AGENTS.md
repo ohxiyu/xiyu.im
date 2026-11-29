@@ -245,6 +245,11 @@ shadcn 组件要用的字体已另起名为 `font-xiyu-serif` / `font-xiyu-mono`
 - 按 Notion ID 直接拉的页面必须挂在本站文章之下（`lib/db/pageScope.js`），别放开。
 - 进程内限流只挡单个来源；大流量靠 Vercel Firewall 的规则，不在代码里硬扛。
 
+### 17. xiyu999 每天自动更新
+- 接口按需拉取 Coin Metrics 并缓存（`lib/xiyu999/freshness.js`）；定时任务 `.github/workflows/xiyu999-refresh.yml` 在北京时间 8–14 点每 10 分钟、其余时间每小时访问一次接口，新数据发布后自动算好。
+- 北京时间 18 点后仍没有前一天的数据，这个任务会失败并邮件提醒。
+- 仓库 60 天没有提交时 GitHub 会暂停定时任务，到 Actions 页面重新启用即可。
+
 ### 16. 导航和搜索两边共用
 - 导航的结构（.xn-*）和样式 `public/css/site-nav.css` 由博客 `themes/xiyu/components/Nav.js` 与 `public/xiyu999.html` 共用；改一处，另一处的 HTML 结构同步改，别在各自的 CSS 里覆盖 .xn-*。
 - 搜索面板是 `public/js/site-search.js`（原生 JS，两边同一份），数据来自 `/api/search-index`。
