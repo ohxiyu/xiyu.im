@@ -246,7 +246,9 @@ shadcn 组件要用的字体已另起名为 `font-xiyu-serif` / `font-xiyu-mono`
 - 进程内限流只挡单个来源；大流量靠 Vercel Firewall 的规则，不在代码里硬扛。
 
 ### 17. xiyu999 每天自动更新
-- 接口按需拉取 Coin Metrics 并缓存（`lib/xiyu999/freshness.js`）；定时任务 `.github/workflows/xiyu999-refresh.yml` 在北京时间 8–14 点每 10 分钟、其余时间每小时访问一次接口，新数据发布后自动算好。
+- 接口按需拉取 Coin Metrics 并缓存（`lib/xiyu999/freshness.js`），没人访问不会自己取。两路定时访问保证每天自动更新：
+  - Vercel Cron（`vercel.json` 的 crons → `/api/xiyu999-refresh`）：免费版每条每天一次、在指定小时内触发，排在 UTC 1–7、9、12 点，保底。
+  - GitHub Actions（`.github/workflows/xiyu999-refresh.yml`）：北京时间 8–14 点每 10 分钟、其余每小时，补密度；但 GitHub 定时常延迟数小时，不能单靠它。
 - 北京时间 18 点后仍没有前一天的数据，这个任务会失败并邮件提醒。
 - 仓库 60 天没有提交时 GitHub 会暂停定时任务，到 Actions 页面重新启用即可。
 

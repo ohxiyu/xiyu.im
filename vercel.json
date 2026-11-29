@@ -2,5 +2,43 @@
   "cleanUrls": false,
   "trailingSlash": false,
   "ignoreCommand": "case \"$VERCEL_GIT_COMMIT_MESSAGE\" in *\"[skip-version]\"*) exit 0;; *) exit 1;; esac",
-  "headers": []
+  "headers": [],
+  "crons": [
+    {
+      "path": "/api/xiyu999-refresh?slot=01",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=02",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=03",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=04",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=05",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=06",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=07",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=09",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/xiyu999-refresh?slot=12",
+      "schedule": "0 12 * * *"
+    }
+  ]
 }
