@@ -109,6 +109,9 @@ const spendTx = (addr, witness) => ({
   vin: [{ prevout: { scriptpubkey_address: addr }, witness }]
 })
 
+// 按主机名比对，别用 startsWith（CodeQL 会当成不完整的 URL 校验）
+const hostOf = url => new URL(url).host
+
 const fakeFetch = routes => {
   const calls = []
   const fn = async url => {
@@ -129,7 +132,7 @@ describe('checkAddress', () => {
     const r = await P.checkAddress(A.p2wpkh, P.createClient({ fetch: f, mode: 'mempool' }))
     expect(r.status).toBe('unused')
     expect(r.siblings.map(s => s.address).sort()).toEqual([A.p2pkh, A.wrapped].sort())
-    expect(f.calls.every(u => u.startsWith('https://mempool.space/api'))).toBe(true)
+    expect(f.calls.every(u => hostOf(u) === 'mempool.space')).toBe(true)
   })
 
   it('只收过币、没花过：安全', async () => {
@@ -179,7 +182,7 @@ describe('checkAddress', () => {
     const calls = []
     const f = async url => {
       calls.push(url)
-      if (url.startsWith('https://mempool.space')) return { ok: false, status: 429, json: async () => ({}) }
+      if (hostOf(url) === 'mempool.space') return { ok: false, status: 429, json: async () => ({}) }
       return { ok: true, status: 200, json: async () => stats() }
     }
     const r = await P.checkAddress(A.p2wpkh, P.createClient({ fetch: f, mode: 'auto', random: () => 0 }))
@@ -195,7 +198,7 @@ describe('checkAddress', () => {
     }
     const r = await P.checkAddress(A.p2wpkh, P.createClient({ fetch: f, mode: 'mempool' }))
     expect(r.error).toMatch(/429/)
-    expect(calls.every(u => u.startsWith('https://mempool.space'))).toBe(true)
+    expect(calls.every(u => hostOf(u) === 'mempool.space')).toBe(true)
   })
 
   it('无效地址不发请求', async () => {
