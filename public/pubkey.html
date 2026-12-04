@@ -154,35 +154,20 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
 .kf div{font-size:13px;color:var(--mute)}
 h2.sm{font-size:clamp(20px,2.6vw,24px)}
 
-/* 判定流程图：左边问题，右边"是"的结论，问题之间是"否"的竖线 */
-.flow{list-style:none;padding:0;margin:4px 0 28px;max-width:900px}
-.fl-start{display:inline-block;font:700 14px ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--ink);color:var(--bg);border-radius:999px;padding:8px 16px}
-.fl-row{display:grid;grid-template-columns:minmax(0,1.45fr) 64px minmax(0,1fr);align-items:center}
-.fl-q{position:relative;background:var(--panel);border:1.5px solid var(--ink);border-radius:12px;padding:12px 16px 12px 48px;font-weight:700;font-size:16px;line-height:1.45}
-.fl-q i{position:absolute;left:14px;top:12px;font:800 14px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-style:normal;color:var(--mute)}
-.fl-q small,.fl-o small{display:block;font-weight:400;color:var(--mute);font-size:13px;line-height:1.5;margin-top:2px}
-.fl-yes{position:relative;height:2px;background:var(--ink);margin:0 6px 0 0}
-.fl-yes::after{content:"";position:absolute;right:-6px;top:-5px;border:6px solid transparent;border-left-color:var(--ink);border-right:0}
-.fl-yes span{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}
-.fl-o{padding:10px 14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line)}
-.fl-o .zb{display:inline-block}
-.fl-o.go{border-style:solid}
-.fl-no{position:relative;height:40px;margin-left:30px;border-left:2px solid var(--ink)}
-.fl-no::after{content:"";position:absolute;left:-7px;bottom:-1px;border:6px solid transparent;border-top-color:var(--ink);border-bottom:0}
-.fl-no span{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:700;color:var(--mute)}
-.fl-end{display:grid;grid-template-columns:minmax(0,1.45fr) 64px minmax(0,1fr)}
-.fl-end .fl-o{grid-column:1}
-.flow-foot{font-size:14px;color:var(--mute);margin:0 0 28px;max-width:70ch}
-.detail-h{font-size:17px;margin:0 0 12px}
-@media(max-width:700px){
- .fl-row,.fl-end{grid-template-columns:minmax(0,1fr)}
- .fl-yes{height:auto;background:none;margin:0 0 0 30px;padding:6px 0 6px 14px;border-left:2px solid var(--ink)}
- .fl-yes::after{display:none}
- .fl-yes span{position:static;transform:none}
- .fl-yes span::after{content:" ↓"}
- .fl-o{margin-left:30px}
- .fl-end .fl-o{margin-left:0}
-}
+/* 快速自查：一行一个"如果… → 结论" */
+.quick{border:1.5px solid var(--ink);border-radius:14px;background:var(--panel);overflow:hidden;margin:0 0 12px}
+.qr{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr);gap:6px 18px;align-items:baseline;padding:11px 16px;border-top:1px solid var(--line)}
+.qr:first-child{border-top:0}
+.qc{font-weight:700;font-size:15px}
+.qa{font-size:15px}
+.qa .zb{margin-right:8px;font-size:13px;padding:2px 8px}
+@media(max-width:600px){.qr{grid-template-columns:minmax(0,1fr)}}
+.why summary{cursor:pointer;font-weight:700;font-size:15px;color:var(--cool);list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.why summary::-webkit-details-marker{display:none}
+.why summary::before{content:"+";font:700 16px ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.why[open] summary::before{content:"−"}
+.why summary:focus-visible{outline:2px solid var(--cool);outline-offset:2px;border-radius:4px}
+.why .grid3{margin-top:10px}
 </style>
 </head>
 
@@ -285,29 +270,19 @@ h2.sm{font-size:clamp(20px,2.6vw,24px)}
 
 <section class="sec" id="how">
 <div class="wrap">
-  <div class="sh"><span class="kick">02</span><h2>本页怎么判断</h2></div>
-  <p class="lead">一把私钥能变出好几种公钥和地址，任何一种公开了，其余的都等于公开。所以本页查的不是一个地址，而是同一把私钥的全部形式。每一项输入都按下面的顺序走一遍，停在第一个"是"。</p>
-  <ol class="flow" aria-label="判定流程">
-    <li><span class="fl-start">输入：地址 / 公钥 / sp1</span></li>
-    <li class="fl-no" aria-hidden="true"><span></span></li>
-    <li class="fl-row"><div class="fl-q"><i>①</i>是 bc1p 或 sp1 开头吗？<small>Taproot、静默支付</small></div><div class="fl-yes" aria-hidden="true"><span>是</span></div><div class="fl-o"><span class="vh">是：</span><span class="zb z2">公钥在地址里</span><small>从收到币那一刻起就是公开的</small></div></li>
-    <li class="fl-no" aria-hidden="true"><span>否</span></li>
-    <li class="fl-row"><div class="fl-q"><i>②</i>粘贴的是公钥吗？<small>02 / 03 / 04 开头的十六进制</small></div><div class="fl-yes" aria-hidden="true"><span>是</span></div><div class="fl-o go"><span class="vh">是：</span><b>在本地换算出全部形式，跳到 ⑤</b><small>压缩 / 未压缩、1 / bc1q / 3、P2PK、Taproot</small></div></li>
-    <li class="fl-no" aria-hidden="true"><span>否</span></li>
-    <li class="fl-row"><div class="fl-q"><i>③</i>这个地址花过吗？<small>包括还在内存池里、没确认的支出</small></div><div class="fl-yes" aria-hidden="true"><span>是</span></div><div class="fl-o"><span class="vh">是：</span><span class="zb z3">已暴露</span><small>从那笔支出里取出公钥，再把同一把私钥的全部形式查一遍，算出风险余额</small></div></li>
-    <li class="fl-no" aria-hidden="true"><span>否</span></li>
-    <li class="fl-row"><div class="fl-q"><i>④</i>是公钥人尽皆知的地址吗？<small>比如创世区块：50 BTC 直接付给了公钥</small></div><div class="fl-yes" aria-hidden="true"><span>是</span></div><div class="fl-o"><span class="vh">是：</span><span class="zb z3">已暴露</span></div></li>
-    <li class="fl-no" aria-hidden="true"><span>否</span></li>
-    <li class="fl-row"><div class="fl-q"><i>⑤</i>同一把私钥的其他形式公开了吗？<small>1 / bc1q / 3 花过，或者有付给这把公钥的 P2PK 输出</small></div><div class="fl-yes" aria-hidden="true"><span>是</span></div><div class="fl-o"><span class="vh">是：</span><span class="zb z3">已暴露（同一私钥）</span><small>公钥是同一个，等于已经暴露</small></div></li>
-    <li class="fl-no" aria-hidden="true"><span>否</span></li>
-    <li class="fl-row"><div class="fl-q"><i>⑥</i>在 BCH / BSV 上花过吗？<small>勾选"同时查分叉链"才查</small></div><div class="fl-yes" aria-hidden="true"><span>是</span></div><div class="fl-o"><span class="vh">是：</span><span class="zb z3">已暴露（分叉链）</span><small>公钥写在了分叉链上，BTC 上的币一样暴露</small></div></li>
-    <li class="fl-no" aria-hidden="true"><span>否</span></li>
-    <li class="fl-row"><div class="fl-q"><i>⑦</i>链上有任何记录吗？</div><div class="fl-yes" aria-hidden="true"><span>有</span></div><div class="fl-o"><span class="vh">有：</span><span class="zb z0">未暴露</span><small>只收过币、没花过，链上只有哈希</small></div></li>
-    <li class="fl-no" aria-hidden="true"><span>没有</span></li>
-    <li class="fl-end"><div class="fl-o"><span class="zb z1">未使用</span><small>这把私钥的各种形式在链上都没有记录</small></div></li>
-  </ol>
-  <p class="flow-foot">走到"未暴露"或"未使用"，也只说明链上没查到。还要对照 <a href="#blind">本页查不到的</a> 和 <a href="#xpub">链外自查清单</a>。</p>
-  <h3 class="detail-h">每一步背后的原因</h3>
+  <div class="sh"><span class="kick">02</span><h2>快速自查</h2></div>
+  <p class="lead">先对照下面这张表大致判断，拿不准的就交给上面的输入框。</p>
+  <div class="quick" role="list" aria-label="快速自查">
+    <div class="qr" role="listitem"><div class="qc">如果不知道自己的地址是哪种</div><div class="qa"><span class="zb z1">去查</span>把地址粘贴到上面的输入框，本页会替你判断</div></div>
+    <div class="qr" role="listitem"><div class="qc">如果 bc1p 开头（Taproot）</div><div class="qa"><span class="zb z3">已暴露</span>公钥就在地址里，收到币那一刻起就公开了</div></div>
+    <div class="qr" role="listitem"><div class="qc">如果这个地址花过币</div><div class="qa"><span class="zb z3">已暴露</span>花的时候公钥写进了链上，地址里剩下的币也在公开的公钥下</div></div>
+    <div class="qr" role="listitem"><div class="qc">如果 1 / 3 / bc1q 开头，只收过、没花过</div><div class="qa"><span class="zb z0">暂时安全</span>链上只有哈希；但同一把私钥的其他格式花过也算暴露，交给本页去查</div></div>
+    <div class="qr" role="listitem"><div class="qc">如果 2017 年 8 月前就有币，领过 BCH / BSV</div><div class="qa"><span class="zb z3">很可能已暴露</span>勾选"同时查分叉链"再查一次</div></div>
+    <div class="qr" role="listitem"><div class="qc">如果 2009–2011 年挖过矿</div><div class="qa"><span class="zb z3">当作已暴露</span>那时的收益直接付给公钥（P2PK），按地址查不到；可以粘贴公钥来查</div></div>
+    <div class="qr" role="listitem"><div class="qc">如果签过消息、xpub 或 PSBT 给过别人</div><div class="qa"><span class="zb z3">当作已暴露</span>链上查不到，对照下面的<a href="#xpub">链外自查清单</a></div></div>
+    <div class="qr" role="listitem"><div class="qc">如果已经暴露了</div><div class="qa"><span class="zb z1">转走</span>转到一个从没用过的 bc1q 地址，步骤见<a href="#fix">「暴露了怎么办」</a></div></div>
+  </div>
+  <details class="why"><summary>为什么这样判断</summary>
   <div class="grid3">
     <div class="card"><span class="tk">花没花过</span><h3>花一次就公开</h3><p>花币时要拿公钥和签名证明"这是我的"，公钥因此写进链上。哈希地址只要作为输入出现过一次，公钥就公开了；之后再往这个地址收的币，一开始就处在公开的公钥下。</p></div>
     <div class="card"><span class="tk">一把私钥</span><h3>压缩、未压缩，两种公钥</h3><p>同一把私钥有压缩（02 / 03 开头）和未压缩（04 开头）两种公钥，地址完全不同。2012 年以前的钱包用未压缩公钥，导入新钱包后变成压缩的。本页拿到公钥后，两种形式都会算出来一起查。</p></div>
@@ -316,6 +291,7 @@ h2.sm{font-size:clamp(20px,2.6vw,24px)}
     <div class="card key"><span class="tk">Taproot</span><h3>bc1p：收到币那一刻起，公钥就公开了</h3><p>bc1p 地址里放的不是哈希，而是一把 32 字节的输出公钥，由内部公钥加上一个调整值算出来。这样设计是为了省空间：花币时只附一个签名，不用再附公钥，代价是公钥从一开始就公开。将来谁能从这把输出公钥反推出私钥，就能直接签名把币转走。就算钱包把内部公钥设成谁都不知道私钥的点（NUMS 点）、只走脚本路径，也挡不住：签名只要对输出公钥有效就行。在意量子风险，长期存放就别用 bc1p，用 bc1q。</p></div>
     <div class="card key"><span class="tk">分叉链</span><h3>BTC 上没动过，不等于公钥没公开</h3><p>2017 年 8 月 BCH 分叉，同年 10 月 BTG 分叉，2018 年 11 月 BSV 又从 BCH 分出去，2020 年 11 月 eCash（XEC）也从 BCH 分了出去。分叉那一刻 BTC 链上已有的币，在这些链上都有一份副本，对应同一个地址、同一把私钥。很多人当年用同一把私钥领了分叉币：在分叉链上花一次，公钥就写进了那条链，任何人都查得到。回到 BTC 链上看，地址从没花过。勾选"同时查分叉链"，本页会去 BCH 和 BSV 上查。</p></div>
   </div>
+  </details>
 </div>
 </section>
 
