@@ -30,7 +30,7 @@
 
 | | |
 |---|---|
-| 框架 | Next.js 15，**Pages Router**（不是 App Router） |
+| 框架 | Next.js 15，**Pages Router**。`app/` 下只有 `app/api/xiyu999/` 两个静态路由（见第 17 条），别往里加页面 |
 | 数据源 | Notion，走 `notion-client` 的非官方 API |
 | 渲染 | `getStaticProps` + ISR（`revalidate`），按需刷新走 `POST /api/revalidate` |
 | 主题 | 只有 `themes/xiyu`。`themes/theme.js` 负责动态装配布局 |
@@ -204,7 +204,7 @@ shadcn 组件要用的字体已另起名为 `font-xiyu-serif` / `font-xiyu-mono`
 - 色带用 `box-shadow: 0 0 0 100vmax` + `clip-path: inset(0 -100vmax)` 铺满整屏，不改 `.page` 的宽度。
 - 色带上的文字固定用 `--on-btc`（#121212），深色模式也一样，不跟主题变。
 - 链接用 `--accent`（冷蓝）；等宽字体 `--mono` 只给站名、日期、编号、计数、读数和代码，中文标题和正文用系统无衬线。
-- 首页：Hero 左自述右 xiyu999 模块（`Xiyu999Card`，客户端取 `/api/xiyu999?fields=now`）→ `NowCard` → 按年份分组的卡片列表。
+- 首页：Hero 左自述右 xiyu999 模块（`Xiyu999Card`，客户端取 `/api/xiyu999/now`）→ `NowCard` → 按年份分组的卡片列表。
 - 列表标签由 `PostTags` 显示两个，其余原生展开，所有标签链接保留在 DOM。
 - 文章宽度最多 740px；代码块黑底，Prism token 颜色在同一区块里配好；文末使用 `ArticleShare` 分享。
 - 关于页仍为单栏，以留白分段。
@@ -246,7 +246,11 @@ shadcn 组件要用的字体已另起名为 `font-xiyu-serif` / `font-xiyu-mono`
 - 进程内限流只挡单个来源；大流量靠 Vercel Firewall 的规则，不在代码里硬扛。
 
 ### 17. xiyu999 每天自动更新
-- 接口按需拉取 Coin Metrics 并缓存（`lib/xiyu999/freshness.js`），没人访问不会自己取。两路定时访问保证每天自动更新：
+- `/api/xiyu999`（完整数据）和 `/api/xiyu999/now`（当天读数）是 `app/api/xiyu999/` 下的静态路由 + ISR（`revalidate = 900`）：构建时算一份，存在 Vercel 的 ISR 存储里全球共用、部署后不会变空；过期后由下一次请求在后台重建，访客永远直接拿到现成结果，重建失败继续用上一份。取数逻辑在 `lib/xiyu999/source.js`。
+- 别改回 Pages 的 API 路由加 `Cache-Control`：CDN 缓存按区域分、函数内存按实例分，定时任务只能焐热其中一处，其他地方的访客照样要现算。
+- 有 `app/` 目录就不能带 `exportPathMap`，所以 `next.config.js` 只在 `EXPORT` 静态导出时设置它。
+- `public/xiyu999.html` 先等接口返回再渲染，2.5 秒没回来才用内置的 `EMBED` 数据，避免先画旧数字再跳。
+- 没人访问时还得有人去碰一下接口，才会触发重建。两路定时访问保证每天自动更新：
   - Vercel Cron（`vercel.json` 的 crons → `/api/xiyu999-refresh`）：免费版每条每天一次、在指定小时内触发，排在 UTC 1–7、9、12 点，保底。
   - GitHub Actions（`.github/workflows/xiyu999-refresh.yml`）：北京时间 8–14 点每 10 分钟、其余每小时，补密度；但 GitHub 定时常延迟数小时，不能单靠它。
 - 北京时间 18 点后仍没有前一天的数据，这个任务会失败并邮件提醒。

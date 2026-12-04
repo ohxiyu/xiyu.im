@@ -4,9 +4,9 @@ import { expectedLatest } from '@/lib/xiyu999/freshness'
 /**
  * GET /api/xiyu999-refresh —— 给 Vercel Cron 调用（见 vercel.json 的 crons）。
  *
- * /api/xiyu999 是"按需拉取 + 缓存"，没人访问就不会去取新数据。这里访问一次公开地址，
- * 让 CDN 和函数缓存在 Coin Metrics 发布后刷新：第一次访问拿到旧结果、同时触发后台刷新，
- * 隔几秒再读就是新的。本身不返回指数数据，只报告刷新后的最新日期。
+ * /api/xiyu999 和 /api/xiyu999/now 是静态生成 + 定时重建（ISR，见 app/api/xiyu999/）：
+ * 结果全球共用一份，过期后由下一次请求在后台重建。没人访问时，这里替访客去碰一下：
+ * 第一次拿到旧结果、同时触发重建，隔几秒再读就是新的。本身不返回指数数据，只报告最新日期。
  *
  * GitHub Actions（.github/workflows/xiyu999-refresh.yml）也做同样的事，但它的定时经常延迟几个小时，
  * 所以两边都留着：Vercel Cron 保底（免费版每条每天一次、在指定的那个小时内触发），GitHub 补密度。
@@ -44,9 +44,9 @@ export default async function handler (req, res) {
   const want = expectedLatest()
   let latest = null
   for (let attempt = 0; attempt < 3; attempt++) {
-    await Promise.all([ping('/api/xiyu999'), ping('/api/xiyu999?fields=now')])
-    await wait(5000)
-    const now = await ping('/api/xiyu999?fields=now')
+    await Promise.all([ping('/api/xiyu999'), ping('/api/xiyu999/now')])
+    await wait(8000)
+    const now = await ping('/api/xiyu999/now')
     latest = now?.now?.date || latest
     if (latest && latest >= want) break
   }

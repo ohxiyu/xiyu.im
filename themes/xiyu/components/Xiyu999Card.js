@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 /**
  * 首页 Hero 右侧的 xiyu999 指数模块，样式沿用 /xiyu999.html 的头部。
  *
- * 数据在客户端取 /api/xiyu999?fields=now（CDN 缓存，每天更新）。
+ * 数据在客户端取 /api/xiyu999/now（静态生成，后台定时重建，每天更新）。
  * 服务端渲染时没有数据，先出占位，避免把构建当天的读数固化进静态 HTML。
  */
 
@@ -32,7 +32,7 @@ export default function Xiyu999Card () {
 
   useEffect(() => {
     let alive = true
-    fetch('/api/xiyu999?fields=now')
+    fetch('/api/xiyu999/now')
       .then(r => (r.ok ? r.json() : null))
       .then(j => {
         if (alive && j?.now && Number.isFinite(j.now.x)) setNow(j.now)
@@ -52,11 +52,11 @@ export default function Xiyu999Card () {
     <a
       href='/xiyu999.html'
       className='x9-card'
-      aria-label={now ? `xiyu999 指数 ${value}，${now.zone}，查看完整指数` : 'xiyu999 指数，查看完整指数'}>
+      aria-label={now ? `xiyu999比特币指数 ${value}，${now.zone}，查看完整指数` : 'xiyu999比特币指数，查看完整指数'}>
       <div className='x9-card-head'>
-        <span className='x9-name'>xiyu999</span>
+        <span className='x9-name'>xiyu999<span className='x9-name-zh'>比特币指数</span></span>
         <span className='x9-asof'>
-          比特币链上成本指数{now ? <> · 截至 <span className='x9-mono'>{now.date}</span> 收盘</> : null}
+          链上成本指数{now ? <> · 截至 <span className='x9-mono'>{now.date}</span> 收盘</> : null}
         </span>
       </div>
       <div className='x9-body'>
