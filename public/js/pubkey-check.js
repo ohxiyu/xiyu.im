@@ -355,6 +355,23 @@
     return null
   }
 
+  /* ---------- 按地址查不到、但公钥早已公开的情况 ---------- */
+  /*
+   * P2PK 输出（<公钥> OP_CHECKSIG）直接付给公钥，没有地址，Esplora 也不按地址索引它们。
+   * 2009–2011 年的挖矿收入大多是这种形式。拿不到公钥就没法从 1 开头地址反查，
+   * 所以这里只收录公钥广为人知的个例，以 hash160 为键。
+   */
+  var KNOWN_P2PK = {
+    // 创世区块：50 BTC 付给这个公钥。这笔输出按协议永远花不掉，也不在 UTXO 集里，
+    // 但公钥从 2009-01-03 起就公开在区块头之后的 coinbase 交易里。
+    '62e907b15cbf27d5425399ebf6f0fb50ebb88f18': {
+      pubkey: '04678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f',
+      txid: '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b',
+      time: 1231006505,
+      why: '创世区块的 50 BTC 奖励直接付给了这个公钥（P2PK），公钥从 2009 年 1 月 3 日起就公开在链上。'
+    }
+  }
+
   /* ---------- 数据源 ---------- */
   var PROVIDERS = {
     mempool: { id: 'mempool', name: 'mempool.space', api: 'https://mempool.space/api', web: 'https://mempool.space' },
@@ -498,9 +515,19 @@
         return locateSpend(s, address).then(exposureOf)
       })
       .then(function (exp) {
+        var known = dec.type === 'p2pkh' ? KNOWN_P2PK[hexOf(dec.hash)] : null
+        if (known && !exp) {
+          exp = { txid: known.txid, confirmed: true, time: known.time, pubkeys: [known.pubkey], wrappedH160: null, p2pk: true }
+          res.knownWhy = known.why
+        }
         res.exposure = exp
         if (dec.type === 'p2tr') {
           res.pubkeys = [hexOf(dec.hash)]
+          return null
+        }
+        var uncompressed = exp && exp.pubkeys.length && exp.pubkeys.every(function (k) { return k.slice(0, 2) === '04' })
+        if (dec.type === 'p2pkh' && uncompressed) {
+          res.notes.push('这是未压缩公钥，只对应 1 开头这一种地址，没有 bc1q / 3 开头的格式。')
           return null
         }
         if (dec.type === 'p2pkh' || dec.type === 'p2wpkh') return addSiblings(dec.hash)
@@ -515,7 +542,7 @@
         var selfSpent = st.spentChain + st.spentMempool > 0
         var sibSpent = res.siblings.filter(function (x) { return x.stats.spentChain + x.stats.spentMempool > 0 })
         if (dec.type === 'p2tr') res.status = 'taproot'
-        else if (selfSpent) res.status = 'exposed'
+        else if (selfSpent || res.knownWhy) res.status = 'exposed'
         else if (sibSpent.length) res.status = 'sibling'
         else if (st.txCount === 0 && res.siblings.every(function (x) { return x.stats.txCount === 0 })) res.status = 'unused'
         else res.status = 'safe'
@@ -533,6 +560,9 @@
             res.exposure = exposureOf(hit)
             res.exposedVia = sibSpent[0]
           })
+        }
+        if (dec.type === 'p2pkh' && (res.status === 'safe' || res.status === 'unused')) {
+          res.notes.push('如果这把钥匙在 2009–2011 年挖过矿，可能还有直接付给公钥的 P2PK 输出。那种输出没有地址，按地址查不到，这部分请当作已公开。')
         }
         if (res.status === 'exposed' && res.exposure && !res.exposure.pubkeys.length && dec.type !== 'p2tr') {
           res.notes.push('找到了支出交易，但没能从输入里解析出公钥（可能是非常规脚本）。')
@@ -588,6 +618,7 @@
     parseInput: parseInput,
     formatBTC: formatBTC,
     PROVIDERS: PROVIDERS,
+    KNOWN_P2PK: KNOWN_P2PK,
     TYPE_LABEL: TYPE_LABEL
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = api

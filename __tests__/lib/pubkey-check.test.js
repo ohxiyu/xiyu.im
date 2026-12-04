@@ -201,6 +201,32 @@ describe('checkAddress', () => {
     expect(calls.every(u => hostOf(u) === 'mempool.space')).toBe(true)
   })
 
+  it('创世地址：自己没花过，但公钥在创世区块的 P2PK 输出里早已公开', async () => {
+    const genesis = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'
+    const f = fakeFetch({ [`/address/${genesis}`]: stats({ funded: 80000, fundedSum: 5.7e9 }) })
+    const r = await P.checkAddress(genesis, P.createClient({ fetch: f, mode: 'mempool' }))
+    expect(r.status).toBe('exposed')
+    expect(r.exposure.p2pk).toBe(true)
+    expect(r.exposure.txid).toBe('4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b')
+    expect(r.atRisk).toBe(5.7e9)
+    // 未压缩公钥没有 bc1q / 3 格式，不去查
+    expect(r.siblings).toEqual([])
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it('已知 P2PK 表里的公钥和 hash160 对得上', () => {
+    for (const [h, k] of Object.entries(P.KNOWN_P2PK)) {
+      expect(P.hexOf(P.hash160(P.bytesOf(k.pubkey)))).toBe(h)
+    }
+  })
+
+  it('1 开头地址判为安全时提醒 P2PK 盲区', async () => {
+    const f = fakeFetch({ [`/address/${A.p2pkh}`]: stats({ funded: 1, fundedSum: 1e8 }) })
+    const r = await P.checkAddress(A.p2pkh, P.createClient({ fetch: f, mode: 'mempool' }))
+    expect(r.status).toBe('safe')
+    expect(r.notes.join('')).toMatch(/P2PK/)
+  })
+
   it('无效地址不发请求', async () => {
     const f = fakeFetch({})
     const r = await P.checkAddress('not-an-address', P.createClient({ fetch: f }))
