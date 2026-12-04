@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>公钥暴露检查 · xiyu</title>
-<meta name="description" content="输入比特币地址，检查它的公钥有没有上过链：地址类型、是否花过、同一把密钥的其他格式。查询从浏览器直接发往公共节点，本站不经手。">
+<meta name="description" content="输入比特币地址或公钥，检查公钥有没有公开：地址类型、是否花过、同一把私钥的全部形式（压缩/未压缩、P2PK、Taproot）、BCH/BSV 分叉链上的花费。查询从浏览器直接发往公共节点，本站不经手。">
 <meta property="og:title" content="公钥暴露检查">
 <meta property="og:description" content="你的比特币地址，公钥公开了吗？本地计算，查询不经过本站服务器。">
 <link rel="icon" href="/favicon.ico">
@@ -133,6 +133,26 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
  .run{width:100%}
  .sib th,.sib td{padding:8px 10px}
 }
+
+/* v2：分叉链开关、关联形式表、格式一览 */
+.opt{display:flex;align-items:flex-start;gap:10px;margin-top:12px;font-size:14px;cursor:pointer;max-width:70ch}
+.opt input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#121212}
+.opt input:focus-visible{outline:3px solid #121212;outline-offset:2px}
+.sib .chain{font:700 12px ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.sib .ok{color:var(--cool)}
+.sib a{word-break:break-all}
+.fmt{border:1px solid var(--line);border-radius:12px;overflow:auto;background:var(--panel)}
+.fmt table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+.fmt th,.fmt td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.fmt thead th{background:var(--bg);color:var(--mute);font-size:12px;font-weight:600}
+.fmt tr:last-child td{border-bottom:0}
+.fmt td:first-child{font-weight:700;white-space:nowrap}
+.fmt code{white-space:nowrap}
+.fmt .bad{color:var(--hot);font-weight:700}
+.fmt .ok{color:var(--cool);font-weight:700}
+.kf{display:grid;gap:6px}
+.kf div{font-size:13px;color:var(--mute)}
+h2.sm{font-size:clamp(20px,2.6vw,24px)}
 </style>
 </head>
 
@@ -178,11 +198,11 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
 <header class="band top">
 <div class="wrap">
   <h1>公钥暴露检查</h1>
-  <p class="sub">输入比特币地址，看它的公钥有没有写进过链上。地址解析在你的浏览器里完成，链上数据由浏览器直接向公共节点查询，不经过本站服务器。</p>
+  <p class="sub">输入比特币地址或公钥，看公钥有没有公开过。地址解析、哈希和格式换算都在你的浏览器里完成，链上数据由浏览器直接向公共节点查询，不经过本站服务器。</p>
 
   <form class="ask" id="ask" autocomplete="off">
-    <label class="vh" for="in">比特币地址</label>
-    <textarea id="in" class="m" rows="3" spellcheck="false" autocapitalize="off" placeholder="bc1q… / 1… / 3… / bc1p…&#10;多个地址换行分隔，最多 30 个"></textarea>
+    <label class="vh" for="in">比特币地址或公钥</label>
+    <textarea id="in" class="m" rows="3" spellcheck="false" autocapitalize="off" placeholder="bc1q… / 1… / 3… / bc1p… / sp1…&#10;也可以粘贴公钥（02 / 03 / 04 开头的十六进制）&#10;多个换行分隔，最多 30 个"></textarea>
     <div class="ask-bar">
       <div class="seg" role="group" aria-label="数据源">
         <button type="button" data-src="auto" aria-pressed="true">自动</button>
@@ -196,6 +216,7 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
       <label class="vh" for="cu">自己的 Esplora 接口地址</label>
       <input id="cu" class="m" type="url" inputmode="url" spellcheck="false" placeholder="https://你的节点/api（Esplora 接口，需允许跨域）">
     </div>
+    <label class="opt"><input type="checkbox" id="fk"><span>同时查分叉链：1 / 3 开头的形式再去 BCH（api.haskoin.com）和 BSV（api.whatsonchain.com）上查有没有花过。会多两家看到这些地址。</span></label>
     <p class="where" id="where"></p>
     <p class="err" id="err" role="alert" hidden></p>
   </form>
@@ -210,30 +231,68 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
 </div>
 </section>
 
+<section class="sec" id="formats">
+<div class="wrap">
+  <div class="sh"><span class="kick">01</span><h2>各种地址格式，公钥什么时候公开</h2></div>
+  <p class="lead">公钥公开了不等于币会被偷：从公钥反推私钥，今天的计算机做不到。担心的是将来，量子计算机一旦能做到，链上已经公开的公钥就是第一批目标。地址里只放哈希，就多一层保护。</p>
+  <div class="fmt"><table>
+    <thead><tr><th>格式</th><th>长相</th><th>公钥什么时候公开</th><th>本页</th></tr></thead>
+    <tbody>
+      <tr><td>P2PK</td><td>没有地址，2009–2011 年的挖矿收入多是这种</td><td class="bad">收到币就公开</td><td>输入公钥可查；只给地址查不到（创世区块除外）</td></tr>
+      <tr><td>裸多签 P2MS</td><td>没有地址，很少见</td><td class="bad">收到币就公开</td><td>查不到</td></tr>
+      <tr><td>P2PKH</td><td><code>1…</code></td><td>第一次花的时候</td><td>✓</td></tr>
+      <tr><td>P2SH</td><td><code>3…</code></td><td>第一次花的时候，脚本里的公钥全部公开</td><td>✓</td></tr>
+      <tr><td>P2SH-P2WPKH</td><td><code>3…</code></td><td>第一次花的时候</td><td>✓</td></tr>
+      <tr><td>P2WPKH</td><td><code>bc1q…</code>，42 位</td><td>第一次花的时候</td><td>✓</td></tr>
+      <tr><td>P2WSH</td><td><code>bc1q…</code>，62 位</td><td>第一次花的时候，脚本里的公钥全部公开</td><td>✓</td></tr>
+      <tr><td>P2TR</td><td><code>bc1p…</code></td><td class="bad">收到币就公开</td><td>✓ 直接判为公开</td></tr>
+      <tr><td>静默支付</td><td><code>sp1…</code></td><td class="bad">地址里就是公钥</td><td>✓ 直接判为公开</td></tr>
+    </tbody>
+  </table></div>
+  <p class="mute" style="margin-top:12px">"第一次花的时候"指交易广播出去的那一刻，不是确认之后。还在内存池里，公钥就已经对全网可见了。</p>
+</div>
+</section>
+
 <section class="sec" id="how">
 <div class="wrap">
-  <div class="sh"><span class="kick">01</span><h2>怎么判断</h2></div>
-  <p class="lead">公钥公开了不等于币会被偷：从公钥反推私钥，今天的计算机做不到。担心的是将来，量子计算机一旦能做到，链上已经公开的公钥就是第一批目标。地址里只放哈希，就多一层保护。</p>
+  <div class="sh"><span class="kick">02</span><h2>本页怎么判断</h2></div>
+  <p class="lead">一把私钥能变出好几种公钥和地址，任何一种公开了，其余的都等于公开。所以本页查的不是一个地址，而是同一把私钥的全部形式。</p>
   <div class="grid3">
-    <div class="card"><span class="tk">看地址类型</span><h3>bc1p 一律公开</h3><p>Taproot 地址里装的就是（tweak 后的）公钥，收到币那一刻起就是公开的。1、3、bc1q 开头的地址只放公钥或脚本的哈希。</p></div>
-    <div class="card"><span class="tk">看有没有花过</span><h3>花一次就公开</h3><p>花币时要拿公钥和签名证明"这是我的"，公钥因此写进链上。哈希地址只要作为输入出现过一次，公钥就公开了，之后再往这个地址收的币也一样。</p></div>
-    <div class="card"><span class="tk">看同一把密钥</span><h3>三种格式，一把钥匙</h3><p>同一个公钥能对应 1 开头、bc1q、3 开头（P2SH-P2WPKH）三种地址。老钱包或导入私钥的用户常会在不同格式之间混用，其中任何一个花过，另外两个也就暴露了。本页会自动把三种格式一起查。</p></div>
-    <div class="card key"><span class="tk">什么时候公开</span><h3>不是确认后，是广播时</h3><p>交易一进内存池，公钥就已经对全网可见了。所以"花过"包括还没确认的支出。多签地址（3 开头或 bc1q 脚本地址）支出时，脚本里的全部公钥都会公开，包括没参与签名的那几把。</p></div>
-    <div class="card"><span class="tk">查不到的情况</span><h3>早期的 P2PK 输出</h3><p>2009–2011 年的挖矿收入大多直接付给公钥（P2PK），这种输出没有地址，按地址查不到。本页只认得创世区块这类公钥人尽皆知的个例；其他早期挖矿得来的币，就算对应的 1 开头地址显示"未暴露"，公钥其实也已经公开了。</p></div>
+    <div class="card"><span class="tk">花没花过</span><h3>花一次就公开</h3><p>花币时要拿公钥和签名证明"这是我的"，公钥因此写进链上。哈希地址只要作为输入出现过一次，公钥就公开了；之后再往这个地址收的币，一开始就处在公开的公钥下。</p></div>
+    <div class="card"><span class="tk">一把私钥</span><h3>压缩、未压缩，两种公钥</h3><p>同一把私钥有压缩（02 / 03 开头）和未压缩（04 开头）两种公钥，地址完全不同。2012 年以前的钱包用未压缩公钥，导入新钱包后变成压缩的。本页拿到公钥后，两种形式都会算出来一起查。</p></div>
+    <div class="card"><span class="tk">一种公钥</span><h3>三种地址，加上 P2PK 和 Taproot</h3><p>同一个压缩公钥能对应 1 开头、bc1q、3 开头三种地址，还能直接收 P2PK 输出，或者当 Taproot 内部公钥。还没找到公钥时，本页按哈希查三种地址；找到公钥后，P2PK 和 Taproot 也一起查。查 P2PK 时只发脚本的哈希，不发公钥本身。</p></div>
+    <div class="card"><span class="tk">多签</span><h3>花一次，脚本里的公钥全部公开</h3><p>多签地址（3 开头或 62 位的 bc1q）花币时要附上整段脚本，里面的全部公钥都会公开，包括没参与签名的那几把。</p></div>
+    <div class="card key"><span class="tk">Taproot</span><h3>bc1p：收到币那一刻起，公钥就公开了</h3><p>bc1p 地址里放的不是哈希，而是一把 32 字节的输出公钥，由内部公钥加上一个调整值算出来。这样设计是为了省空间：花币时只附一个签名，不用再附公钥，代价是公钥从一开始就公开。将来谁能从这把输出公钥反推出私钥，就能直接签名把币转走。就算钱包把内部公钥设成谁都不知道私钥的点（NUMS 点）、只走脚本路径，也挡不住：签名只要对输出公钥有效就行。在意量子风险，长期存放就别用 bc1p，用 bc1q。</p></div>
+    <div class="card key"><span class="tk">分叉链</span><h3>BTC 上没动过，不等于公钥没公开</h3><p>2017 年 8 月 BCH 分叉，同年 10 月 BTG 分叉，2018 年 11 月 BSV 又从 BCH 分出去，2020 年 11 月 eCash（XEC）也从 BCH 分了出去。分叉那一刻 BTC 链上已有的币，在这些链上都有一份副本，对应同一个地址、同一把私钥。很多人当年用同一把私钥领了分叉币：在分叉链上花一次，公钥就写进了那条链，任何人都查得到。回到 BTC 链上看，地址从没花过。勾选"同时查分叉链"，本页会去 BCH 和 BSV 上查。</p></div>
+  </div>
+</div>
+</section>
+
+<section class="sec" id="blind">
+<div class="wrap">
+  <div class="sh"><span class="kick">03</span><h2>本页查不到的</h2></div>
+  <p class="lead">下面这些情况，查到"未暴露"也不能完全放心。</p>
+  <div class="grid3">
+    <div class="card"><span class="tk">早期挖矿</span><h3>P2PK 输出</h3><p>只给 1 开头地址时，反推不出公钥，也就查不到付给这个公钥的 P2PK 输出。2009–2011 年挖过矿的钥匙，请直接粘贴公钥来查，或者当作已公开。</p></div>
+    <div class="card"><span class="tk">3 开头</span><h3>没花过的 3 开头地址</h3><p>3 开头的地址只存脚本哈希。没花过的话，反推不出同一把私钥的 1 / bc1q 地址，那两种要单独查。</p></div>
+    <div class="card"><span class="tk">其他分叉链</span><h3>BTG、eCash（XEC）</h3><p>本页只查 BCH 和 BSV。这两条链目前没有稳定、允许浏览器直接查询的公开接口。领过 BTG 或 XEC 的话，请当作已公开。</p></div>
+    <div class="card"><span class="tk">被踢掉的交易</span><h3>广播过、但没上链</h3><p>费率太低的交易可能在内存池里卡住，最后被清掉。链上看不到这次花费，但公钥在广播时已经被所有节点看到了。</p></div>
+    <div class="card"><span class="tk">裸多签</span><h3>P2MS 输出</h3><p>早年一些工具直接把多个公钥写进输出脚本，没有地址，也没有按公钥查询的公共接口。</p></div>
+    <div class="card"><span class="tk">链外</span><h3>没上链的公开</h3><p>签名消息、xpub、PSBT 都会把公钥交给别人，链上看不出来。见下面的自查清单。</p></div>
   </div>
 </div>
 </section>
 
 <section class="sec" id="fix">
 <div class="wrap">
-  <div class="sh"><span class="kick">02</span><h2>暴露了怎么办</h2></div>
+  <div class="sh"><span class="kick">04</span><h2>暴露了怎么办</h2></div>
   <p class="lead">把币转到一个公钥从没在任何地方出现过的新地址。下面以 Trezor Suite 为例，其他硬件钱包思路一样。</p>
   <ol class="steps">
     <li><div><b>先换后端</b>设置 → 币种 → Bitcoin → 自定义后端，改连自己的 Electrum 服务器，或者改用 Sparrow 连自己的节点。必须在新建账户之前做，否则新账户的 xpub 一被发现就又发到默认服务器上了。</div></li>
     <li><div><b>准备干净的接收方</b>只是链上暴露：同一账户里取一个没用过的新地址就行。xpub 也给出去过：新建一个账户（account 1），或者开一个 passphrase 隐藏钱包，类型选 Native SegWit（bc1q），不要选 Taproot。</div></li>
     <li><div><b>Coin Control 选中暴露的 UTXO，"发送全部"</b>不产生找零。有找零的话，它会回到旧账户的找零链上，那个账户的 xpub 已经泄露了。</div></li>
     <li><div><b>在设备屏幕上核对接收地址</b>确认无误再签名。费率给足，开着 RBF，缩短在内存池里停留的时间。</div></li>
-    <li><div><b>之后：不复用地址，xpub 不离开自己的设备</b>只连自己的节点，不把 xpub 导入会同步到云端的观察钱包。</div></li>
+    <li><div><b>之后：不复用地址，xpub 不离开自己的设备</b>只连自己的节点，不把 xpub 导入会同步到云端的观察钱包，不用这把私钥领分叉币、签消息。</div></li>
   </ol>
   <p class="mute" style="margin-top:14px">把几个 UTXO 合在一笔交易里转，链上就能看出它们属于同一个人。在意隐私就分开转，代价是多付手续费。助记词本身泄露是另一回事：只能生成新种子、整体迁移。</p>
 </div>
@@ -241,25 +300,30 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
 
 <section class="sec" id="xpub">
 <div class="wrap">
-  <div class="sh"><span class="kick">03</span><h2>链上查不到的：xpub</h2></div>
-  <p class="lead">xpub 能推出这个账户下所有地址的公钥。xpub 泄露在链上看不出来，本页查到"安全"，也不代表 xpub 没出过门。下面任何一条答"是"，就按整个账户的公钥都已公开来处理。</p>
+  <div class="sh"><span class="kick">05</span><h2>链上查不到的：自查清单</h2></div>
+  <p class="lead">下面这些都会把公钥交给别人，但链上看不出来。本页查到"安全"也不代表它们没发生过。任何一条答"是"，就按对应的公钥已公开来处理。</p>
   <ul class="chk">
-    <li>用钱包官方 App 的默认服务器同步过这个账户（多数会把 xpub 发给自家后端查余额）</li>
-    <li>把 xpub 导入过手机观察钱包、记账或报税工具</li>
-    <li>在多签协调器、协作托管服务里登记过这个 xpub</li>
-    <li>xpub 被截图、复制到过联网设备或聊天工具里</li>
+    <li>用钱包官方 App 的默认服务器同步过这个账户（多数会把 xpub 发给自家后端查余额）：整个账户的公钥都已公开</li>
+    <li>把 xpub 导入过手机观察钱包、记账或报税工具：整个账户</li>
+    <li>在多签协调器、协作托管服务里登记过这个 xpub：整个账户</li>
+    <li>xpub 被截图、复制到过联网设备或聊天工具里：整个账户</li>
+    <li>用这个地址签过消息（Sign Message）：交易所验证提币地址、储备证明、空投登记都常要求签名，从签名能直接算出公钥</li>
+    <li>把 PSBT 发给过协调器、网页或别人的设备：PSBT 里带着每个输入的公钥和派生路径</li>
+    <li>用这把私钥领过 BTG、XEC，或者在本页没查的其他分叉链上花过币</li>
   </ul>
 </div>
 </section>
 
 <section class="sec" id="privacy">
 <div class="wrap">
-  <div class="sh"><span class="kick">04</span><h2>这次查询去了哪</h2></div>
-  <p class="lead">查地址本身就会泄露信息，所以要先说清楚。</p>
+  <div class="sh"><span class="kick">06</span><h2>这次查询去了哪</h2></div>
+  <p class="lead">查地址本身就会泄露信息，所以先说清楚。</p>
   <div class="grid3">
-    <div class="card"><span class="tk">本站</span><h3>什么都不经手</h3><p>这是一张静态页面：地址解析、哈希、格式换算都在浏览器里算，没有统计脚本，也没有本站接口参与查询。</p></div>
-    <div class="card"><span class="tk">公共节点</span><h3>会看到地址和 IP</h3><p>你的浏览器直接请求 mempool.space 或 blockstream.info。对方能看到你查了哪些地址、从哪个 IP 查的。"自动"模式下，每个地址随机挑一家。</p></div>
-    <div class="card"><span class="tk">批量</span><h3>一起查会被关联</h3><p>一次查好几个地址，对方可以把它们记成同一个人的。同一把密钥的三种格式本来就能互相推出，这部分不算额外泄露。</p></div>
+    <div class="card"><span class="tk">本站</span><h3>什么都不经手</h3><p>这是一张静态页面：地址解析、哈希、椭圆曲线换算都在浏览器里算，没有统计脚本，也没有本站接口参与查询。</p></div>
+    <div class="card"><span class="tk">公共节点</span><h3>会看到地址和 IP</h3><p>你的浏览器直接请求 mempool.space 或 blockstream.info。对方能看到你查了哪些地址、从哪个 IP 查的。"自动"模式下，每一项随机挑一家。</p></div>
+    <div class="card"><span class="tk">输入公钥时</span><h3>只发哈希，不发公钥</h3><p>粘贴公钥时，本页先在浏览器里把它换算成各种地址和 P2PK 脚本哈希，只把这些发出去。数据源看得到这些地址彼此相关，但拿不到公钥本身。</p></div>
+    <div class="card"><span class="tk">分叉链</span><h3>勾选了才会多两家</h3><p>勾选"同时查分叉链"后，1 / 3 开头的地址还会发给 api.haskoin.com（BCH）和 api.whatsonchain.com（BSV）。不勾选就不会发。</p></div>
+    <div class="card"><span class="tk">批量</span><h3>一起查会被关联</h3><p>一次查好几个地址，对方可以把它们记成同一个人的。同一把私钥的几种形式本来就能互相推出，这部分不算额外泄露。</p></div>
     <div class="card key"><span class="tk">想更隐私</span><h3>用 Tor，或者查自己的节点</h3><p>用 Tor 浏览器打开本页，对方就看不到你的 IP。有自己的 mempool / electrs 节点的话，选"自己的节点"，填 Esplora 接口地址（需要允许跨域），地址就不会离开你自己的机器。</p></div>
   </div>
 </div>
@@ -267,7 +331,7 @@ footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
 
 <footer class="sec">
 <div class="wrap foot">
-  <div><h3>数据</h3><p>mempool.space、blockstream.info 的公开 Esplora 接口，或你自己填的节点。只读取地址的收支统计和交易输入，不需要也不接受 xpub、助记词或私钥。</p></div>
+  <div><h3>数据</h3><p>mempool.space、blockstream.info 的公开 Esplora 接口，或你自己填的节点；分叉链用 api.haskoin.com 和 api.whatsonchain.com。只读取收支统计和交易输入，不需要也不接受 xpub、助记词或私钥。</p></div>
   <div><h3>相关</h3><p><a href="/xiyu999.html">xiyu999 指数</a> · <a href="/">回到 xiyu.im</a></p></div>
   <div><h3>声明</h3><p>只是链上数据的读数，不是安全审计。xiyu 制作。</p></div>
 </div>
@@ -295,27 +359,43 @@ const MAX=30;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btc=sat=>P.formatBTC(sat)+' BTC';
 const day=t=>t?new Date(t*1000).toISOString().slice(0,10):'';
-const SIB_LABEL={p2pkh:'1 开头（P2PKH）',p2wpkh:'bc1q（P2WPKH）','p2sh-p2wpkh':'3 开头（P2SH-P2WPKH）'};
+const KIND={
+  p2pkh:'1 开头（P2PKH）',
+  'p2pkh-u':'1 开头（P2PKH，未压缩公钥）',
+  p2wpkh:'bc1q（P2WPKH）',
+  'p2sh-p2wpkh':'3 开头（P2SH-P2WPKH）',
+  p2tr:'bc1p（Taproot，BIP86）',
+  p2pk:'P2PK（压缩公钥，无地址）',
+  'p2pk-u':'P2PK（未压缩公钥，无地址）'
+};
+const kindName=r=>KIND[r.kind]||r.kind;
 
-/* 数据源：记在本地，不上传 */
+/* 数据源和分叉链开关：记在本地，不上传 */
 let src='auto';
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const customOk=u=>/^https:\/\/[^\s/]+/i.test(u)||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u);
+const renderWhere=()=>{
+  const cu=$('cu').value.trim();
+  let w=
+    src==='auto'?'查询会发往 <b>mempool.space</b> 或 <b>blockstream.info</b>（每一项随机一家，一家出错换另一家），对方能看到地址和你的 IP。':
+    src==='mempool'?'查询只发往 <b>mempool.space</b>，对方能看到地址和你的 IP。':
+    src==='blockstream'?'查询只发往 <b>blockstream.info</b>，对方能看到地址和你的 IP。':
+    cu?'查询只发往 <b>'+esc(cu.replace(/^https?:\/\//,''))+'</b>。':'填你自己节点的 Esplora 接口地址，地址就不会离开你的机器。';
+  if($('fk').checked)w+=' 分叉链另外发往 <b>api.haskoin.com</b> 和 <b>api.whatsonchain.com</b>。';
+  $('where').innerHTML=w;
+};
 const setSrc=s=>{
   src=s;store('pubkey-src',s);
   for(const b of document.querySelectorAll('.seg button'))b.setAttribute('aria-pressed',b.dataset.src===s);
   $('custom').hidden=s!=='custom';
-  const cu=$('cu').value.trim();
-  $('where').innerHTML=
-    s==='auto'?'查询会发往 <b>mempool.space</b> 或 <b>blockstream.info</b>（每个地址随机一家，一家出错换另一家），对方能看到地址和你的 IP。':
-    s==='mempool'?'查询只发往 <b>mempool.space</b>，对方能看到地址和你的 IP。':
-    s==='blockstream'?'查询只发往 <b>blockstream.info</b>，对方能看到地址和你的 IP。':
-    cu?'查询只发往 <b>'+esc(cu.replace(/^https?:\/\//,''))+'</b>。':'填你自己节点的 Esplora 接口地址，地址就不会离开你的机器。';
+  renderWhere();
 };
 for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>setSrc(b.dataset.src);
 $('cu').value=load('pubkey-custom')||'';
 $('cu').oninput=()=>{store('pubkey-custom',$('cu').value.trim());setSrc('custom')};
+$('fk').checked=load('pubkey-forks')==='1';
+$('fk').onchange=()=>{store('pubkey-forks',$('fk').checked?'1':'0');renderWhere()};
 setSrc(load('pubkey-src')||'auto');
 
 /* Enter 提交，Shift+Enter 换行 */
@@ -327,8 +407,10 @@ const BADGE={
   unused:['z1','未使用'],
   safe:['z0','未暴露'],
   exposed:['z3','已暴露'],
-  sibling:['z3','已暴露（同一密钥）'],
-  taproot:['z2','公钥在地址里']
+  sibling:['z3','已暴露（同一私钥）'],
+  fork:['z3','已暴露（分叉链）'],
+  taproot:['z2','公钥在地址里'],
+  sp:['z2','公钥在地址里']
 };
 
 const txLink=(r,txid)=>{
@@ -338,21 +420,51 @@ const txLink=(r,txid)=>{
 };
 
 const verdict=r=>{
-  const risk=r.atRisk>0?' 这把密钥下还有 <b>'+btc(r.atRisk)+'</b>，公钥已公开。':'';
-  const hasSib=r.siblings&&r.siblings.length;
+  const risk=r.atRisk>0?' 这把私钥下还有 <b>'+btc(r.atRisk)+'</b>，公钥已公开。':'';
+  const hasRel=r.related&&r.related.length;
+  const isKey=r.type==='pubkey';
   switch(r.status){
-    case 'unused':return hasSib?'这个地址，以及同一把密钥的另外两种格式，链上都没有任何记录。':'这个地址在链上没有任何记录。';
-    case 'safe':return '只收过币、没花过，链上只有地址的哈希，公钥还没公开。'+(hasSib?'同一把密钥的另外两种格式也没花过。':'');
+    case 'unused':return isKey?'这把公钥的全部形式在链上都没有任何记录。':hasRel?'这个地址和同一把私钥的其他形式，链上都没有任何记录。':'这个地址在链上没有任何记录。';
+    case 'safe':return isKey?'这把公钥对应的地址只收过币、没花过，也没有 P2PK 输出，公钥还没在链上公开。':'只收过币、没花过，链上只有地址的哈希，公钥还没公开。'+(hasRel?'同一把私钥的其他形式也没公开。':'');
     case 'exposed':{
+      if(isKey){
+        const v=r.exposedVia;
+        const how=v&&(v.kind==='p2pk'||v.kind==='p2pk-u')?'链上有直接付给这把公钥的 P2PK 输出':'它对应的 '+esc(kindName(v||{}))+' 地址花过币';
+        return how+'，公钥已经公开。'+(r.atRisk>0?risk:' 目前这把私钥下没有余额。');
+      }
       const many=r.exposure&&r.exposure.pubkeys.length>1;
       let s=r.knownWhy?'这个地址自己没花过，但'+esc(r.knownWhy):r.pending?'这个地址有一笔支出还在内存池里，确认之前公钥就已经对全网可见。':'这个地址花过币，公钥已经写在链上。';
       if(many)s+='这是脚本地址，支出时脚本里的 '+r.exposure.pubkeys.length+' 把公钥全部公开了。';
-      return s+(r.atRisk>0?risk:' 目前这把密钥下没有余额，以后别再往这个地址收币。');
+      return s+(r.atRisk>0?risk:' 目前这把私钥下没有余额，以后别再往这个地址收币。');
     }
-    case 'sibling':return '这个地址自己没花过，但同一把密钥的 '+esc(SIB_LABEL[r.exposedVia.type])+' 地址花过，公钥是同一个，等于已经暴露。'+risk;
-    case 'taproot':return 'Taproot 地址里装的就是公钥，从收到币那一刻起就是公开的，和花没花过无关。'+(r.stats.balance>0?' 当前余额 <b>'+btc(r.stats.balance)+'</b>。':'');
+    case 'sibling':{
+      const v=r.exposedVia;
+      const how=v.kind==='p2pk'||v.kind==='p2pk-u'?'链上有直接付给同一把公钥的 P2PK 输出':'同一把私钥的 '+esc(kindName(v))+' 地址花过';
+      return '这个地址自己没花过，但'+how+'，公钥是同一个，等于已经暴露。'+risk;
+    }
+    case 'fork':{
+      const f=r.forkHit[0];
+      return 'BTC 链上没有公开的痕迹，但 '+esc(f.address)+' 在 '+P.FORKS[f.chain].name+' 链上花过，公钥已经写在那条链上，同一把私钥在 BTC 上的币也一样暴露。'+risk;
+    }
+    case 'taproot':return isKey?'这把公钥做成的 Taproot 地址收过币，那部分的输出公钥是公开的。其他形式没有公开记录。'+(r.atRisk>0?' Taproot 上的余额 <b>'+btc(r.atRisk)+'</b>。':''):'Taproot 地址里装的就是公钥，从收到币那一刻起就是公开的，和花没花过无关。'+(r.stats&&r.stats.balance>0?' 当前余额 <b>'+btc(r.stats.balance)+'</b>。':'');
+    case 'sp':return '静默支付地址里直接放着扫描公钥和花费公钥，地址发给谁，谁就拿到了这两把公钥。付到这个地址的币在链上是 Taproot 输出，同样从收到那一刻起就公开。';
   }
   return '';
+};
+
+const relTag=r=>{
+  const x=r.stats;
+  if(r.kind==='p2pk'||r.kind==='p2pk-u')return x.funded>0?'<span class="hot">有 P2PK 输出 · 公钥公开</span>':'没有 P2PK 输出';
+  if(r.kind==='p2tr')return x.txCount?'<span class="hot">收过币 · 输出公钥公开</span>':'未使用';
+  if(x.spentChain+x.spentMempool>0)return '<span class="hot">花过 · 公钥已公开</span>';
+  return x.txCount?'只收过、没花过':'未使用';
+};
+
+const forkTag=f=>{
+  if(f.error)return '查询失败';
+  if(f.spent===true)return '<span class="hot">花过 · 公钥已公开</span>';
+  if(f.spent===null)return '记录太多，未能判断';
+  return f.txs?'<span class="ok">只收过、没花过</span>':'没有记录';
 };
 
 const card=r=>{
@@ -361,29 +473,50 @@ const card=r=>{
   }
   const [zc,zt]=BADGE[r.status];
   const st=r.stats;
-  let h='<article class="card res" data-s="'+r.status+'"><div class="rh"><span class="zb '+zc+'">'+zt+'</span><span class="tchip">'+esc(r.typeLabel)+'</span><span class="tchip">via '+esc(r.provider.name)+'</span></div>';
+  let h='<article class="card res" data-s="'+r.status+'"><div class="rh"><span class="zb '+zc+'">'+zt+'</span><span class="tchip">'+esc(r.typeLabel)+'</span>'+(r.provider?'<span class="tchip">via '+esc(r.provider.name)+'</span>':'')+'</div>';
   h+='<code class="addr">'+esc(r.address)+'</code>';
   h+='<p class="verdict">'+verdict(r)+'</p>';
-  h+='<dl class="d4"><div><dt>余额</dt><dd>'+P.formatBTC(st.balance)+'</dd></div><div><dt>收到</dt><dd>'+st.funded+' 笔</dd></div><div><dt>花出</dt><dd>'+(st.spentChain+st.spentMempool)+' 笔</dd></div><div class="risk"><dt>公钥已公开的余额</dt><dd>'+P.formatBTC(r.atRisk)+'</dd></div></dl>';
 
-  const keys=r.status==='taproot'?r.pubkeys:(r.exposure?r.exposure.pubkeys:[]);
-  if(r.status==='taproot'){
-    h+='<div class="exp"><div class="exp-h">输出公钥（x-only，就是地址本身）</div><pre class="m">'+esc(keys[0])+'</pre></div>';
+  if(st){
+    h+='<dl class="d4"><div><dt>余额</dt><dd>'+P.formatBTC(st.balance)+'</dd></div><div><dt>收到</dt><dd>'+st.funded+' 笔</dd></div><div><dt>花出</dt><dd>'+(st.spentChain+st.spentMempool)+' 笔</dd></div><div class="risk"><dt>公钥已公开的余额</dt><dd>'+P.formatBTC(r.atRisk||0)+'</dd></div></dl>';
+  }else if(r.type==='pubkey'){
+    const tot=r.related.reduce((n,x)=>n+Math.max(0,x.stats.balance),0);
+    const used=r.related.filter(x=>x.stats.txCount>0).length;
+    h+='<dl class="d4"><div><dt>全部形式余额</dt><dd>'+P.formatBTC(tot)+'</dd></div><div><dt>查了</dt><dd>'+r.related.length+' 种</dd></div><div><dt>用过的</dt><dd>'+used+' 种</dd></div><div class="risk"><dt>公钥已公开的余额</dt><dd>'+P.formatBTC(r.atRisk||0)+'</dd></div></dl>';
+  }
+
+  if(r.status==='taproot'&&r.type==='p2tr'){
+    h+='<div class="exp"><div class="exp-h">输出公钥（x-only，就是地址本身）</div><pre class="m">'+esc(r.pubkeys[0])+'</pre></div>';
+  }else if(r.status==='sp'){
+    h+='<div class="exp"><div class="exp-h">扫描公钥</div><pre class="m">'+esc(r.pubkeys[0])+'</pre><div class="exp-h" style="margin-top:8px">花费公钥</div><pre class="m">'+esc(r.pubkeys[1])+'</pre></div>';
   }else if(r.exposure){
     const e=r.exposure;
-    const where=r.status==='sibling'?'在 '+esc(SIB_LABEL[r.exposedVia.type])+' 地址的这笔支出里上链：':e.p2pk?'在这笔 P2PK 输出里公开：':'在这笔支出里上链：';
+    const keys=e.pubkeys&&e.pubkeys.length?e.pubkeys:(r.keyForms?[r.keyForms.compressed]:[]);
+    const where=r.status==='sibling'?'在 '+esc(kindName(r.exposedVia))+(e.p2pk?' 的这笔交易里公开：':' 的这笔支出里上链：'):e.p2pk?'在这笔 P2PK 输出里公开：':'在这笔支出里上链：';
     h+='<div class="exp"><div class="exp-h">公钥'+where+txLink(r,e.txid)+(e.confirmed?(e.time?' · '+day(e.time):''):' · 未确认')+'</div>';
-    h+=keys.length?keys.map(k=>'<pre class="m">'+esc(k)+'</pre>').join(''):'<p class="note">没能从这笔输入里解析出公钥（可能是非常规脚本）。</p>';
+    if(r.type==='pubkey'){
+      /* 公钥是用户自己贴的，不再重复 */
+    }else if(r.keyForms){
+      h+='<div class="kf"><div>压缩形式</div><pre class="m">'+esc(r.keyForms.compressed)+'</pre><div>未压缩形式（同一把私钥）</div><pre class="m">'+esc(r.keyForms.uncompressed)+'</pre></div>';
+    }else{
+      h+=keys.length?keys.map(k=>'<pre class="m">'+esc(k)+'</pre>').join(''):'<p class="note">没能从这笔输入里解析出公钥（可能是非常规脚本）。</p>';
+    }
     h+='</div>';
   }
 
-  if(r.siblings&&r.siblings.length){
-    h+='<div class="sib"><table><thead><tr><th>同一把密钥的其他格式</th><th class="n">余额</th></tr></thead><tbody>';
-    for(const s of r.siblings){
-      const x=s.stats;
-      const spent=x.spentChain+x.spentMempool>0;
-      const tag=spent?'<span class="hot">花过 · 公钥已公开</span>':x.txCount?'只收过、没花过':'未使用';
-      h+='<tr><td><span class="sa">'+esc(s.address)+'</span><span class="st">'+esc(SIB_LABEL[s.type])+' · '+tag+'</span></td><td class="n m">'+P.formatBTC(x.balance)+'</td></tr>';
+  if(r.related&&r.related.length){
+    h+='<div class="sib"><table><thead><tr><th>'+(r.type==='pubkey'?'这把公钥的全部形式':'同一把私钥的其他形式')+'</th><th class="n">余额</th></tr></thead><tbody>';
+    for(const x of r.related){
+      const id=x.address?'<span class="sa">'+esc(x.address)+'</span>':'<span class="sa">scripthash '+esc(x.scripthash.slice(0,16))+'…</span>';
+      h+='<tr><td>'+id+'<span class="st">'+esc(kindName(x))+' · '+relTag(x)+'</span></td><td class="n m">'+P.formatBTC(x.stats.balance)+'</td></tr>';
+    }
+    h+='</tbody></table></div>';
+  }
+  if(r.forks&&r.forks.length){
+    h+='<div class="sib"><table><thead><tr><th>分叉链</th><th class="n">笔数</th></tr></thead><tbody>';
+    for(const f of r.forks){
+      const F=P.FORKS[f.chain];
+      h+='<tr><td><span class="sa"><a href="'+F.web+encodeURIComponent(f.address)+'" target="_blank" rel="noopener noreferrer">'+esc(f.address)+'</a></span><span class="st"><span class="chain">'+F.name+'</span> · '+forkTag(f)+'</span></td><td class="n m">'+(f.error?'—':f.txs)+'</td></tr>';
     }
     h+='</tbody></table></div>';
   }
@@ -394,18 +527,21 @@ const card=r=>{
 
 const summary=(results)=>{
   const ok=results.filter(r=>!r.error);
-  const bad=ok.filter(r=>r.status==='exposed'||r.status==='sibling').length;
-  const tap=ok.filter(r=>r.status==='taproot').length;
+  const bad=ok.filter(r=>r.status==='exposed'||r.status==='sibling'||r.status==='fork').length;
+  const tap=ok.filter(r=>r.status==='taproot'||r.status==='sp').length;
   const good=ok.filter(r=>r.status==='safe'||r.status==='unused').length;
-  /* 风险余额按地址去重：同一把密钥的几种格式可能被同时输入 */
+  /* 风险余额按地址去重：同一把私钥的几种形式可能被同时输入 */
   const risk=new Map();
   for(const r of ok){
     if(!(r.atRisk>0))continue;
-    risk.set(r.address,Math.max(0,r.stats.balance));
-    for(const s of r.siblings||[])risk.set(s.address,Math.max(0,s.stats.balance));
+    if(r.stats&&r.type!=='pubkey')risk.set(r.address,Math.max(0,r.stats.balance));
+    for(const x of r.related||[]){
+      if(r.status==='taproot'&&x.kind!=='p2tr')continue;
+      risk.set(x.address||x.scripthash,Math.max(0,x.stats.balance));
+    }
   }
   let total=0;for(const v of risk.values())total+=v;
-  let h='<div>已暴露<b>'+bad+'</b></div><div>Taproot<b>'+tap+'</b></div><div>未暴露 / 未使用<b>'+good+'</b></div>';
+  let h='<div>已暴露<b>'+bad+'</b></div><div>公钥在地址里<b>'+tap+'</b></div><div>未暴露 / 未使用<b>'+good+'</b></div>';
   if(results.length>ok.length)h+='<div>没查成<b>'+(results.length-ok.length)+'</b></div>';
   h+='<div>公钥已公开的余额<b>'+P.formatBTC(total)+'</b></div>';
   return h;
@@ -417,33 +553,34 @@ $('ask').onsubmit=async e=>{
   e.preventDefault();
   if(running)return;
   showErr('');
-  const addrs=P.parseInput($('in').value);
-  if(!addrs.length){showErr('先输入至少一个地址。');$('in').focus();return}
-  if(addrs.length>MAX){showErr('一次最多 '+MAX+' 个地址，现在是 '+addrs.length+' 个。');return}
+  const items=P.parseInput($('in').value);
+  if(!items.length){showErr('先输入至少一个地址或公钥。');$('in').focus();return}
+  if(items.length>MAX){showErr('一次最多 '+MAX+' 项，现在是 '+items.length+' 项。');return}
   let customUrl='';
   if(src==='custom'){
     customUrl=$('cu').value.trim();
     if(!customOk(customUrl)){showErr('自己的节点需要填 https:// 开头的 Esplora 接口地址（本机可以用 http://localhost）。');$('cu').focus();return}
   }
   const client=P.createClient({mode:src,customUrl});
+  const opts={forks:$('fk').checked};
   running=true;
   const btn=$('run');btn.disabled=true;
   $('out').hidden=false;$('sum').innerHTML='';
   const list=$('list');list.innerHTML='';
   const results=[];
-  for(let i=0;i<addrs.length;i++){
-    btn.textContent=addrs.length>1?'查询中 '+(i+1)+' / '+addrs.length:'查询中…';
+  for(let i=0;i<items.length;i++){
+    btn.textContent=items.length>1?'查询中 '+(i+1)+' / '+items.length:'查询中…';
     const ph=document.createElement('div');
-    ph.innerHTML='<article class="card res wait"><code class="addr">'+esc(addrs[i])+'</code><p class="verdict">查询中…</p></article>';
+    ph.innerHTML='<article class="card res wait"><code class="addr">'+esc(items[i])+'</code><p class="verdict">查询中…</p></article>';
     list.appendChild(ph);
     if(i===0)$('out').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-    const r=await P.checkAddress(addrs[i],client);
+    const r=await P.checkAddress(items[i],client,opts);
     results.push(r);
     ph.innerHTML=card(r);
-    /* 批量时每个地址之间随机停一下，别让请求排成一串 */
-    if(i<addrs.length-1&&!r.error)await sleep(300+Math.random()*700);
+    /* 批量时每一项之间随机停一下，别让请求排成一串 */
+    if(i<items.length-1&&!r.error&&r.status!=='sp')await sleep(300+Math.random()*700);
   }
-  if(addrs.length>1)$('sum').innerHTML=summary(results);
+  if(items.length>1)$('sum').innerHTML=summary(results);
   btn.disabled=false;btn.textContent='检查';running=false;
 };
 });
