@@ -8,8 +8,8 @@ import XLink from './XLink'
 import CONFIG from '../config'
 
 /*
- * 导航的 class（.xn-*）和样式表 /css/site-nav.css 与 /xiyu999.html 共用，
- * 两边的结构要保持一致：改这里时同步改 public/xiyu999.html 里的 <nav class="xn">。
+ * 导航的 class（.xn-*）和样式表 /css/site-nav.css 与 /xiyu999.html、/pubkey.html 共用，
+ * 结构要保持一致：改这里时同步改这两个静态页里的 <nav class="xn"> 和手机菜单。
  * 搜索面板由 /js/site-search.js 提供（两边同一份），点 data-xn-search 或 ⌘K 打开。
  */
 
@@ -18,7 +18,9 @@ const LINKS = [
   { key: 'archive', href: '/archive', label: '归档' },
   { key: 'about', href: '/about', label: '关于' },
   // xiyu999 是 public/ 下的独立静态页，不走 Next 路由，用普通 <a> 整页跳转
-  { key: 'xiyu999', href: '/xiyu999.html', label: 'xiyu999', native: true }
+  { key: 'xiyu999', href: '/xiyu999.html', label: 'xiyu999', native: true },
+  // 公钥暴露检查，同样是 public/ 下的独立静态页
+  { key: 'pubkey', href: '/pubkey.html', label: '公钥', native: true }
 ]
 
 const SearchIcon = () => (

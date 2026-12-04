@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>公钥暴露检查 · xiyu</title>
+<meta name="description" content="输入比特币地址，检查它的公钥有没有上过链：地址类型、是否花过、同一把密钥的其他格式。查询从浏览器直接发往公共节点，本站不经手。">
+<meta property="og:title" content="公钥暴露检查">
+<meta property="og:description" content="你的比特币地址，公钥公开了吗？本地计算，查询不经过本站服务器。">
+<link rel="icon" href="/favicon.ico">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<!-- 导航与搜索：和博客、/xiyu999.html 共用 -->
+<link rel="stylesheet" href="/css/site-nav.css">
+<script src="/js/site-search.js" defer></script>
+<script src="/js/pubkey-check.js" defer></script>
+<script>
+/* 和博客共用 localStorage.darkMode（'true' / 'false'），先于渲染设好，避免闪一下 */
+try{var d=localStorage.getItem('darkMode');if(d==='true'||d==='dark')document.documentElement.dataset.theme='dark';else if(d==='false'||d==='light')document.documentElement.dataset.theme='light'}catch(e){}
+</script>
+<style>
+/* 视觉语言和 /xiyu999.html 一致：比特币橙顶带、墨黑正文、等宽数字、黑底代码块。
+   冷蓝 = 安全，橙红 = 已暴露，浅橙 = Taproot（结构性公开），墨黑 = 未使用。 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#121316);--panel:light-dark(#ffffff,#1b1c20);--ink:light-dark(#141414,#ecebe6);--mute:light-dark(#66655f,#9b9a94);--line:light-dark(#dcdad2,#2c2d33);--btc:#f7931a;--cool:light-dark(#1f5aa6,#79aef0);--hot:light-dark(#c9470b,#ff8a3d);--hotbg:light-dark(#f7931a24,#f7931a1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+.m{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.band{padding:clamp(28px,4vw,56px) 46px}
+.band.top{padding-top:28px}
+.wrap{max-width:1028px;margin:0 auto}
+.top{background:var(--btc);color:#121212}
+h1{font:800 clamp(32px,5.4vw,48px)/1.1 ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;margin:0;letter-spacing:-.02em}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.2;margin:0 0 14px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 6px;line-height:1.35}
+.sub{margin:8px 0 0;font-size:15px;opacity:.8;max-width:62ch}
+p{max-width:70ch}
+a{color:var(--cool)}
+
+/* 输入 */
+.ask{margin-top:24px}
+.ask textarea{display:block;width:100%;min-height:96px;resize:vertical;padding:12px 14px;border:2px solid #121212;border-radius:10px;background:#fffdf8;color:#121212;font-size:15px;line-height:1.55;word-break:break-all}
+.ask textarea::placeholder{color:#7a776f}
+.ask textarea:focus-visible,.ask input:focus-visible{outline:3px solid #121212;outline-offset:2px}
+.ask-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;margin-top:12px}
+.seg{display:inline-flex;border:2px solid #121212;border-radius:10px;overflow:hidden}
+.seg button{font:600 15px -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;min-height:44px;padding:0 14px;border:0;background:transparent;color:#121212;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:#121212;color:var(--btc)}
+.run{font:700 16px -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;min-height:48px;padding:0 26px;border:2px solid #121212;border-radius:10px;background:#121212;color:var(--btc);cursor:pointer}
+.run:disabled{opacity:.6;cursor:progress}
+.seg button:focus-visible,.run:focus-visible,.cbtn:focus-visible{outline:3px solid #121212;outline-offset:2px}
+.custom{margin-top:10px}
+.custom input{width:100%;min-height:44px;padding:0 12px;border:2px solid #121212;border-radius:10px;background:#fffdf8;color:#121212;font-size:15px}
+.where{margin:12px 0 0;font-size:14px;opacity:.85}
+.where b{font-weight:700}
+.err{margin:8px 0 0;font-size:14px;font-weight:700}
+
+/* 区块 */
+.sec{padding:clamp(36px,5vw,64px) 46px;border-top:1px solid var(--line)}
+.sh{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.sh h2{margin:0}
+.kick{font:700 12px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:5px 7px;letter-spacing:.04em}
+.lead{color:var(--mute);margin:0 0 20px;max-width:64ch;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.mute{color:var(--mute);font-size:14px}
+ul,ol{padding-left:1.3em;margin:8px 0}li{margin:6px 0}
+pre{background:#121212;color:#e9e8e2;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6;margin:0;overflow-x:auto;white-space:pre-wrap;word-break:break-all}
+
+/* 结果 */
+.sumline{display:flex;flex-wrap:wrap;gap:10px 28px;margin:6px 0 18px}
+.sumline div{font-size:14px;color:var(--mute)}
+.sumline b{display:block;font:800 26px ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;color:var(--ink)}
+.rlist{display:grid;gap:14px}
+.res{padding:18px}
+.res[data-s=exposed],.res[data-s=sibling]{border-color:var(--hot);box-shadow:inset 4px 0 0 var(--hot)}
+.res[data-s=taproot]{box-shadow:inset 4px 0 0 var(--btc)}
+.res[data-s=safe],.res[data-s=unused]{box-shadow:inset 4px 0 0 var(--cool)}
+.rh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.zb{font-weight:700;font-size:14px;padding:3px 9px;border-radius:6px;white-space:nowrap}
+.z0{background:var(--cool);color:#fff}.z1{background:var(--ink);color:var(--bg)}.z2{background:#ffe3bf;color:#121212}.z3{background:var(--hot);color:#fff}
+.tchip{font:600 12px ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:3px 7px;white-space:nowrap}
+.addr{display:block;width:100%;margin-top:8px;font-size:15px;font-weight:700;word-break:break-all}
+.verdict{margin:10px 0 0;font-size:16px}
+.verdict b{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.d4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 0;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.d4 dt{font-size:12px;color:var(--mute)}
+.d4 dd{margin:2px 0 0;font:700 17px ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.d4 .risk dd{color:var(--hot)}
+.exp{margin-top:14px}
+.exp-h{font-size:14px;color:var(--mute);margin-bottom:6px}
+.exp-h a,.exp-h code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;word-break:break-all}
+.exp pre+pre{margin-top:6px}
+.sib{margin-top:14px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sib table{border-collapse:collapse;width:100%;font-size:14px}
+.sib th,.sib td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.sib th{font-weight:600;color:var(--mute);font-size:12px;background:var(--bg)}
+.sib tr:last-child td{border-bottom:0}
+.sib td.n,.sib th.n{text-align:right;white-space:nowrap}
+.sib .sa{display:block;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;word-break:break-all}
+.sib .st{font-size:12px;color:var(--mute)}
+.sib .hot{color:var(--hot);font-weight:700}
+.note{margin:12px 0 0;font-size:14px;color:var(--mute)}
+.todo{margin:12px 0 0;font-size:15px;font-weight:600}
+.res.err-card{box-shadow:inset 4px 0 0 var(--mute)}
+.res.wait{color:var(--mute)}
+
+/* 说明区 */
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.grid3 .card p{margin:0;font-size:15px}
+.grid3 .card.key{grid-column:1/-1;border-color:var(--ink);box-shadow:inset 4px 0 0 var(--btc)}
+.tk{display:inline-block;font:700 12px ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--mute);margin-bottom:8px}
+.steps{counter-reset:s;display:grid;gap:10px;list-style:none;padding:0;margin:0}
+.steps li{counter-increment:s;display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:10px;align-items:start;margin:0;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:15px}
+.steps li::before{content:counter(s,decimal-leading-zero);font:800 16px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--mute)}
+.steps b{display:block;font-size:16px;margin-bottom:2px}
+.chk{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.chk li{margin:0;padding:12px 14px 12px 44px;position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:15px}
+.chk li::before{content:"";position:absolute;left:14px;top:15px;width:16px;height:16px;border:2px solid var(--ink);border-radius:4px}
+code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.92em}
+
+footer{border-top:1px solid var(--line)}footer a{color:var(--ink)}
+.foot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px 32px;font-size:14px;color:var(--mute)}
+.foot h3{font-size:13px;color:var(--ink);margin-bottom:6px}
+.foot p{margin:0}
+
+@media(max-width:1024px){.band,.sec{padding-left:28px;padding-right:28px}}
+@media(max-width:768px){.band,.sec{padding-left:20px;padding-right:20px}}
+@media(max-width:700px){.d4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){
+ .ask-bar{flex-direction:column;align-items:stretch}
+ .seg{display:grid;grid-template-columns:1fr 1fr;width:100%}.seg button{padding:0 6px}
+ .run{width:100%}
+ .sib th,.sib td{padding:8px 10px}
+}
+</style>
+</head>
+
+<body>
+
+<!-- 导航：结构和博客 themes/xiyu/components/Nav.js 一致，样式在 /css/site-nav.css -->
+<nav class="xn" aria-label="主导航">
+<div class="xn-in"><div class="xn-bar">
+  <a class="xn-brand" href="/"><img class="xn-logo" src="/images/logo/logo-mark.svg" width="32" height="32" alt=""><b class="xn-mark">xiyu</b><span class="xn-tag">since 2013</span></a>
+  <div class="xn-right">
+    <div class="xn-links">
+      <a class="xn-link" href="/">写作</a>
+      <a class="xn-link" href="/archive">归档</a>
+      <a class="xn-link" href="/about">关于</a>
+      <a class="xn-link" href="/xiyu999.html">xiyu999</a>
+      <a class="xn-link" href="/pubkey.html" aria-current="page">公钥</a>
+    </div>
+    <div class="xn-tools">
+      <button type="button" class="xn-search" data-xn-search aria-label="搜索文章"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="xn-search-label">搜索</span><kbd class="xn-kbd" aria-hidden="true">⌘K</kbd></button>
+      <button type="button" class="xn-icon xn-desk theme-t" aria-label="切换深浅色"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+      <a class="xn-icon xn-desk" href="https://x.com/ohxiyu" target="_blank" rel="noopener noreferrer" aria-label="在 X 上关注作者"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+      <button type="button" class="xn-icon xn-menu" id="menu-open" aria-label="打开菜单" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</div></div>
+</nav>
+
+<dialog id="menu" class="xn-drawer" aria-label="菜单">
+  <div class="xn-dh"><b>菜单</b><button type="button" class="xn-icon" id="menu-close" aria-label="关闭菜单"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <nav class="xn-dnav" aria-label="站点主导航">
+    <a href="/"><i>01</i>写作</a>
+    <a href="/archive"><i>02</i>归档</a>
+    <a href="/about"><i>03</i>关于</a>
+    <a href="/xiyu999.html"><i>04</i>xiyu999</a>
+    <a href="/pubkey.html" aria-current="page"><i>05</i>公钥</a>
+  </nav>
+  <div class="xn-dt">
+    <button type="button" class="xn-icon theme-t" aria-label="切换深浅色"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    <a class="xn-icon" href="https://x.com/ohxiyu" target="_blank" rel="noopener noreferrer" aria-label="在 X 上关注作者"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+  </div>
+</dialog>
+
+<header class="band top">
+<div class="wrap">
+  <h1>公钥暴露检查</h1>
+  <p class="sub">输入比特币地址，看它的公钥有没有写进过链上。地址解析在你的浏览器里完成，链上数据由浏览器直接向公共节点查询，不经过本站服务器。</p>
+
+  <form class="ask" id="ask" autocomplete="off">
+    <label class="vh" for="in">比特币地址</label>
+    <textarea id="in" class="m" rows="3" spellcheck="false" autocapitalize="off" placeholder="bc1q… / 1… / 3… / bc1p…&#10;多个地址换行分隔，最多 30 个"></textarea>
+    <div class="ask-bar">
+      <div class="seg" role="group" aria-label="数据源">
+        <button type="button" data-src="auto" aria-pressed="true">自动</button>
+        <button type="button" data-src="mempool" aria-pressed="false">mempool</button>
+        <button type="button" data-src="blockstream" aria-pressed="false">blockstream</button>
+        <button type="button" data-src="custom" aria-pressed="false">自己的节点</button>
+      </div>
+      <button type="submit" class="run" id="run">检查</button>
+    </div>
+    <div class="custom" id="custom" hidden>
+      <label class="vh" for="cu">自己的 Esplora 接口地址</label>
+      <input id="cu" class="m" type="url" inputmode="url" spellcheck="false" placeholder="https://你的节点/api（Esplora 接口，需允许跨域）">
+    </div>
+    <p class="where" id="where"></p>
+    <p class="err" id="err" role="alert" hidden></p>
+  </form>
+</div>
+</header>
+
+<section class="sec" id="out" hidden style="border-top:0">
+<div class="wrap">
+  <div class="sh"><span class="kick">结果</span><h2>检查结果</h2></div>
+  <div class="sumline" id="sum"></div>
+  <div class="rlist" id="list" aria-live="polite"></div>
+</div>
+</section>
+
+<section class="sec" id="how">
+<div class="wrap">
+  <div class="sh"><span class="kick">01</span><h2>怎么判断</h2></div>
+  <p class="lead">公钥公开了不等于币会被偷：从公钥反推私钥，今天的计算机做不到。担心的是将来，量子计算机一旦能做到，链上已经公开的公钥就是第一批目标。地址里只放哈希，就多一层保护。</p>
+  <div class="grid3">
+    <div class="card"><span class="tk">看地址类型</span><h3>bc1p 一律公开</h3><p>Taproot 地址里装的就是（tweak 后的）公钥，收到币那一刻起就是公开的。1、3、bc1q 开头的地址只放公钥或脚本的哈希。</p></div>
+    <div class="card"><span class="tk">看有没有花过</span><h3>花一次就公开</h3><p>花币时要拿公钥和签名证明"这是我的"，公钥因此写进链上。哈希地址只要作为输入出现过一次，公钥就公开了，之后再往这个地址收的币也一样。</p></div>
+    <div class="card"><span class="tk">看同一把密钥</span><h3>三种格式，一把钥匙</h3><p>同一个公钥能对应 1 开头、bc1q、3 开头（P2SH-P2WPKH）三种地址。老钱包或导入私钥的用户常会在不同格式之间混用，其中任何一个花过，另外两个也就暴露了。本页会自动把三种格式一起查。</p></div>
+    <div class="card key"><span class="tk">什么时候公开</span><h3>不是确认后，是广播时</h3><p>交易一进内存池，公钥就已经对全网可见了。所以"花过"包括还没确认的支出。多签地址（3 开头或 bc1q 脚本地址）支出时，脚本里的全部公钥都会公开，包括没参与签名的那几把。</p></div>
+  </div>
+</div>
+</section>
+
+<section class="sec" id="fix">
+<div class="wrap">
+  <div class="sh"><span class="kick">02</span><h2>暴露了怎么办</h2></div>
+  <p class="lead">把币转到一个公钥从没在任何地方出现过的新地址。下面以 Trezor Suite 为例，其他硬件钱包思路一样。</p>
+  <ol class="steps">
+    <li><div><b>先换后端</b>设置 → 币种 → Bitcoin → 自定义后端，改连自己的 Electrum 服务器，或者改用 Sparrow 连自己的节点。必须在新建账户之前做，否则新账户的 xpub 一被发现就又发到默认服务器上了。</div></li>
+    <li><div><b>准备干净的接收方</b>只是链上暴露：同一账户里取一个没用过的新地址就行。xpub 也给出去过：新建一个账户（account 1），或者开一个 passphrase 隐藏钱包，类型选 Native SegWit（bc1q），不要选 Taproot。</div></li>
+    <li><div><b>Coin Control 选中暴露的 UTXO，"发送全部"</b>不产生找零。有找零的话，它会回到旧账户的找零链上，那个账户的 xpub 已经泄露了。</div></li>
+    <li><div><b>在设备屏幕上核对接收地址</b>确认无误再签名。费率给足，开着 RBF，缩短在内存池里停留的时间。</div></li>
+    <li><div><b>之后：不复用地址，xpub 不离开自己的设备</b>只连自己的节点，不把 xpub 导入会同步到云端的观察钱包。</div></li>
+  </ol>
+  <p class="mute" style="margin-top:14px">把几个 UTXO 合在一笔交易里转，链上就能看出它们属于同一个人。在意隐私就分开转，代价是多付手续费。助记词本身泄露是另一回事：只能生成新种子、整体迁移。</p>
+</div>
+</section>
+
+<section class="sec" id="xpub">
+<div class="wrap">
+  <div class="sh"><span class="kick">03</span><h2>链上查不到的：xpub</h2></div>
+  <p class="lead">xpub 能推出这个账户下所有地址的公钥。xpub 泄露在链上看不出来，本页查到"安全"，也不代表 xpub 没出过门。下面任何一条答"是"，就按整个账户的公钥都已公开来处理。</p>
+  <ul class="chk">
+    <li>用钱包官方 App 的默认服务器同步过这个账户（多数会把 xpub 发给自家后端查余额）</li>
+    <li>把 xpub 导入过手机观察钱包、记账或报税工具</li>
+    <li>在多签协调器、协作托管服务里登记过这个 xpub</li>
+    <li>xpub 被截图、复制到过联网设备或聊天工具里</li>
+  </ul>
+</div>
+</section>
+
+<section class="sec" id="privacy">
+<div class="wrap">
+  <div class="sh"><span class="kick">04</span><h2>这次查询去了哪</h2></div>
+  <p class="lead">查地址本身就会泄露信息，所以要先说清楚。</p>
+  <div class="grid3">
+    <div class="card"><span class="tk">本站</span><h3>什么都不经手</h3><p>这是一张静态页面：地址解析、哈希、格式换算都在浏览器里算，没有统计脚本，也没有本站接口参与查询。</p></div>
+    <div class="card"><span class="tk">公共节点</span><h3>会看到地址和 IP</h3><p>你的浏览器直接请求 mempool.space 或 blockstream.info。对方能看到你查了哪些地址、从哪个 IP 查的。"自动"模式下，每个地址随机挑一家。</p></div>
+    <div class="card"><span class="tk">批量</span><h3>一起查会被关联</h3><p>一次查好几个地址，对方可以把它们记成同一个人的。同一把密钥的三种格式本来就能互相推出，这部分不算额外泄露。</p></div>
+    <div class="card key"><span class="tk">想更隐私</span><h3>用 Tor，或者查自己的节点</h3><p>用 Tor 浏览器打开本页，对方就看不到你的 IP。有自己的 mempool / electrs 节点的话，选"自己的节点"，填 Esplora 接口地址（需要允许跨域），地址就不会离开你自己的机器。</p></div>
+  </div>
+</div>
+</section>
+
+<footer class="sec">
+<div class="wrap foot">
+  <div><h3>数据</h3><p>mempool.space、blockstream.info 的公开 Esplora 接口，或你自己填的节点。只读取地址的收支统计和交易输入，不需要也不接受 xpub、助记词或私钥。</p></div>
+  <div><h3>相关</h3><p><a href="/xiyu999.html">xiyu999 指数</a> · <a href="/">回到 xiyu.im</a></p></div>
+  <div><h3>声明</h3><p>只是链上数据的读数，不是安全审计。xiyu 制作。</p></div>
+</div>
+</footer>
+
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+const $=id=>document.getElementById(id);
+
+/* 导航：深浅色（和博客共用 localStorage.darkMode）、手机菜单；搜索由 /js/site-search.js 负责 */
+const SUN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+const MOON='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const syncThemeIcons=()=>{for(const b of document.querySelectorAll('.theme-t'))b.innerHTML=isDark()?SUN:MOON};
+for(const b of document.querySelectorAll('.theme-t'))b.onclick=()=>{const next=!isDark();document.documentElement.dataset.theme=next?'dark':'light';try{localStorage.setItem('darkMode',String(next))}catch(e){}syncThemeIcons()};
+syncThemeIcons();
+const menu=$('menu');
+$('menu-open').onclick=()=>menu.showModal();
+$('menu-close').onclick=()=>menu.close();
+menu.addEventListener('click',e=>{if(e.target===menu)menu.close()});
+
+/* ---------- 检查 ---------- */
+const P=window.PubkeyCheck;
+const MAX=30;
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const btc=sat=>P.formatBTC(sat)+' BTC';
+const day=t=>t?new Date(t*1000).toISOString().slice(0,10):'';
+const SIB_LABEL={p2pkh:'1 开头（P2PKH）',p2wpkh:'bc1q（P2WPKH）','p2sh-p2wpkh':'3 开头（P2SH-P2WPKH）'};
+
+/* 数据源：记在本地，不上传 */
+let src='auto';
+const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const customOk=u=>/^https:\/\/[^\s/]+/i.test(u)||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u);
+const setSrc=s=>{
+  src=s;store('pubkey-src',s);
+  for(const b of document.querySelectorAll('.seg button'))b.setAttribute('aria-pressed',b.dataset.src===s);
+  $('custom').hidden=s!=='custom';
+  const cu=$('cu').value.trim();
+  $('where').innerHTML=
+    s==='auto'?'查询会发往 <b>mempool.space</b> 或 <b>blockstream.info</b>（每个地址随机一家，一家出错换另一家），对方能看到地址和你的 IP。':
+    s==='mempool'?'查询只发往 <b>mempool.space</b>，对方能看到地址和你的 IP。':
+    s==='blockstream'?'查询只发往 <b>blockstream.info</b>，对方能看到地址和你的 IP。':
+    cu?'查询只发往 <b>'+esc(cu.replace(/^https?:\/\//,''))+'</b>。':'填你自己节点的 Esplora 接口地址，地址就不会离开你的机器。';
+};
+for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>setSrc(b.dataset.src);
+$('cu').value=load('pubkey-custom')||'';
+$('cu').oninput=()=>{store('pubkey-custom',$('cu').value.trim());setSrc('custom')};
+setSrc(load('pubkey-src')||'auto');
+
+/* Enter 提交，Shift+Enter 换行 */
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('ask').requestSubmit()}});
+
+const showErr=m=>{$('err').textContent=m||'';$('err').hidden=!m};
+
+const BADGE={
+  unused:['z1','未使用'],
+  safe:['z0','未暴露'],
+  exposed:['z3','已暴露'],
+  sibling:['z3','已暴露（同一密钥）'],
+  taproot:['z2','公钥在地址里']
+};
+
+const txLink=(r,txid)=>{
+  const web=r.provider&&r.provider.web;
+  const short=txid.slice(0,10)+'…'+txid.slice(-6);
+  return web?'<a href="'+web+'/tx/'+txid+'" target="_blank" rel="noopener noreferrer">'+short+'</a>':'<code>'+esc(short)+'</code>';
+};
+
+const verdict=r=>{
+  const risk=r.atRisk>0?' 这把密钥下还有 <b>'+btc(r.atRisk)+'</b>，公钥已公开。':'';
+  const hasSib=r.siblings&&r.siblings.length;
+  switch(r.status){
+    case 'unused':return hasSib?'这个地址，以及同一把密钥的另外两种格式，链上都没有任何记录。':'这个地址在链上没有任何记录。';
+    case 'safe':return '只收过币、没花过，链上只有地址的哈希，公钥还没公开。'+(hasSib?'同一把密钥的另外两种格式也没花过。':'');
+    case 'exposed':{
+      const many=r.exposure&&r.exposure.pubkeys.length>1;
+      let s=r.pending?'这个地址有一笔支出还在内存池里，确认之前公钥就已经对全网可见。':'这个地址花过币，公钥已经写在链上。';
+      if(many)s+='这是脚本地址，支出时脚本里的 '+r.exposure.pubkeys.length+' 把公钥全部公开了。';
+      return s+(r.atRisk>0?risk:' 目前这把密钥下没有余额，以后别再往这个地址收币。');
+    }
+    case 'sibling':return '这个地址自己没花过，但同一把密钥的 '+esc(SIB_LABEL[r.exposedVia.type])+' 地址花过，公钥是同一个，等于已经暴露。'+risk;
+    case 'taproot':return 'Taproot 地址里装的就是公钥，从收到币那一刻起就是公开的，和花没花过无关。'+(r.stats.balance>0?' 当前余额 <b>'+btc(r.stats.balance)+'</b>。':'');
+  }
+  return '';
+};
+
+const card=r=>{
+  if(r.error){
+    return '<article class="card res err-card"><div class="rh"><span class="zb z1">没查成</span>'+(r.typeLabel?'<span class="tchip">'+esc(r.typeLabel)+'</span>':'')+'</div><code class="addr">'+esc(r.address)+'</code><p class="verdict">'+esc(r.error)+'</p></article>';
+  }
+  const [zc,zt]=BADGE[r.status];
+  const st=r.stats;
+  let h='<article class="card res" data-s="'+r.status+'"><div class="rh"><span class="zb '+zc+'">'+zt+'</span><span class="tchip">'+esc(r.typeLabel)+'</span><span class="tchip">via '+esc(r.provider.name)+'</span></div>';
+  h+='<code class="addr">'+esc(r.address)+'</code>';
+  h+='<p class="verdict">'+verdict(r)+'</p>';
+  h+='<dl class="d4"><div><dt>余额</dt><dd>'+P.formatBTC(st.balance)+'</dd></div><div><dt>收到</dt><dd>'+st.funded+' 笔</dd></div><div><dt>花出</dt><dd>'+(st.spentChain+st.spentMempool)+' 笔</dd></div><div class="risk"><dt>公钥已公开的余额</dt><dd>'+P.formatBTC(r.atRisk)+'</dd></div></dl>';
+
+  const keys=r.status==='taproot'?r.pubkeys:(r.exposure?r.exposure.pubkeys:[]);
+  if(r.status==='taproot'){
+    h+='<div class="exp"><div class="exp-h">输出公钥（x-only，就是地址本身）</div><pre class="m">'+esc(keys[0])+'</pre></div>';
+  }else if(r.exposure){
+    const e=r.exposure;
+    const where=r.status==='sibling'?'在 '+esc(SIB_LABEL[r.exposedVia.type])+' 地址的这笔支出里上链：':'在这笔支出里上链：';
+    h+='<div class="exp"><div class="exp-h">公钥'+where+txLink(r,e.txid)+(e.confirmed?(e.time?' · '+day(e.time):''):' · 未确认')+'</div>';
+    h+=keys.length?keys.map(k=>'<pre class="m">'+esc(k)+'</pre>').join(''):'<p class="note">没能从这笔输入里解析出公钥（可能是非常规脚本）。</p>';
+    h+='</div>';
+  }
+
+  if(r.siblings&&r.siblings.length){
+    h+='<div class="sib"><table><thead><tr><th>同一把密钥的其他格式</th><th class="n">余额</th></tr></thead><tbody>';
+    for(const s of r.siblings){
+      const x=s.stats;
+      const spent=x.spentChain+x.spentMempool>0;
+      const tag=spent?'<span class="hot">花过 · 公钥已公开</span>':x.txCount?'只收过、没花过':'未使用';
+      h+='<tr><td><span class="sa">'+esc(s.address)+'</span><span class="st">'+esc(SIB_LABEL[s.type])+' · '+tag+'</span></td><td class="n m">'+P.formatBTC(x.balance)+'</td></tr>';
+    }
+    h+='</tbody></table></div>';
+  }
+  for(const n of r.notes||[])h+='<p class="note">'+esc(n)+'</p>';
+  if(r.atRisk>0)h+='<p class="todo">建议：把这些余额转到一个从没用过的地址，步骤见 <a href="#fix">暴露了怎么办</a>。</p>';
+  return h+'</article>';
+};
+
+const summary=(results)=>{
+  const ok=results.filter(r=>!r.error);
+  const bad=ok.filter(r=>r.status==='exposed'||r.status==='sibling').length;
+  const tap=ok.filter(r=>r.status==='taproot').length;
+  const good=ok.filter(r=>r.status==='safe'||r.status==='unused').length;
+  /* 风险余额按地址去重：同一把密钥的几种格式可能被同时输入 */
+  const risk=new Map();
+  for(const r of ok){
+    if(!(r.atRisk>0))continue;
+    risk.set(r.address,Math.max(0,r.stats.balance));
+    for(const s of r.siblings||[])risk.set(s.address,Math.max(0,s.stats.balance));
+  }
+  let total=0;for(const v of risk.values())total+=v;
+  let h='<div>已暴露<b>'+bad+'</b></div><div>Taproot<b>'+tap+'</b></div><div>未暴露 / 未使用<b>'+good+'</b></div>';
+  if(results.length>ok.length)h+='<div>没查成<b>'+(results.length-ok.length)+'</b></div>';
+  h+='<div>公钥已公开的余额<b>'+P.formatBTC(total)+'</b></div>';
+  return h;
+};
+
+let running=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$('ask').onsubmit=async e=>{
+  e.preventDefault();
+  if(running)return;
+  showErr('');
+  const addrs=P.parseInput($('in').value);
+  if(!addrs.length){showErr('先输入至少一个地址。');$('in').focus();return}
+  if(addrs.length>MAX){showErr('一次最多 '+MAX+' 个地址，现在是 '+addrs.length+' 个。');return}
+  let customUrl='';
+  if(src==='custom'){
+    customUrl=$('cu').value.trim();
+    if(!customOk(customUrl)){showErr('自己的节点需要填 https:// 开头的 Esplora 接口地址（本机可以用 http://localhost）。');$('cu').focus();return}
+  }
+  const client=P.createClient({mode:src,customUrl});
+  running=true;
+  const btn=$('run');btn.disabled=true;
+  $('out').hidden=false;$('sum').innerHTML='';
+  const list=$('list');list.innerHTML='';
+  const results=[];
+  for(let i=0;i<addrs.length;i++){
+    btn.textContent=addrs.length>1?'查询中 '+(i+1)+' / '+addrs.length:'查询中…';
+    const ph=document.createElement('div');
+    ph.innerHTML='<article class="card res wait"><code class="addr">'+esc(addrs[i])+'</code><p class="verdict">查询中…</p></article>';
+    list.appendChild(ph);
+    if(i===0)$('out').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+    const r=await P.checkAddress(addrs[i],client);
+    results.push(r);
+    ph.innerHTML=card(r);
+    /* 批量时每个地址之间随机停一下，别让请求排成一串 */
+    if(i<addrs.length-1&&!r.error)await sleep(300+Math.random()*700);
+  }
+  if(addrs.length>1)$('sum').innerHTML=summary(results);
+  btn.disabled=false;btn.textContent='检查';running=false;
+};
+});
+</script>
+</body>
+</html>
