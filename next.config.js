@@ -265,6 +265,12 @@ const nextConfig = {
           source: '/xiyu999',
           destination: '/xiyu999.html',
           permanent: false
+        },
+        // 公钥暴露检查页，同样是 public/ 下的独立静态页
+        {
+          source: '/pubkey',
+          destination: '/pubkey.html',
+          permanent: false
         }
       ]
     },

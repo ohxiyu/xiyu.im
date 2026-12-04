@@ -1,9 +1,9 @@
 /* ============================================================
-   站点导航 + 搜索：博客（themes/xiyu/components/Nav.js）和 /xiyu999.html 共用这一份。
-   两边用同一套 class 和这份样式，切换页面时导航一像素都不动。
-   改这里两边一起变；不要在 xiyu.css 或 xiyu999.html 里再覆盖 .xn-*。
+   站点导航 + 搜索：博客（themes/xiyu/components/Nav.js）和 /xiyu999.html、/pubkey.html 共用这一份。
+   几边用同一套 class 和这份样式，切换页面时导航一像素都不动。
+   改这里几边一起变；不要在 xiyu.css 或静态页里再覆盖 .xn-*。
 
-   深浅色：博客在 <html> 上加 .dark / .light；xiyu999 页面用 data-theme，没设就跟系统。
+   深浅色：博客在 <html> 上加 .dark / .light；静态页用 data-theme，没设就跟系统。
    ============================================================ */
 :root {
   --xn-btc: #f7931a;
@@ -64,6 +64,8 @@ html.dark, :root[data-theme=dark] {
 .xn :is(a, button):focus-visible { outline: 3px solid var(--xn-on); outline-offset: 2px; }
 
 @media (max-width: 1024px) { .xn-in { padding: 0 28px; } }
+/* 五个链接时，平板宽度下横排放不下 ⌘K 提示，先把它收掉（搜索按钮本身保留） */
+@media (max-width: 900px) { .xn-kbd { display: none; } }
 @media (max-width: 768px) {
   .xn-in { padding: 0 20px; }
   .xn-bar { height: 67px; }

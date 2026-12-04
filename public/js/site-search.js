@@ -1,5 +1,5 @@
 /*
- * 站点搜索面板：博客和 /xiyu999.html 共用。
+ * 站点搜索面板：博客和 /xiyu999.html、/pubkey.html 共用。
  * 任何带 data-xn-search 的元素点了就打开；⌘K / Ctrl+K 开关。
  * 文章列表首次打开时从 /api/search-index 取一次（CDN 缓存 10 分钟）。
  * 样式在 /css/site-nav.css 的 .xn-sd-*。
