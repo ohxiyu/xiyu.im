@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>xiyu999 指数</title>
-<meta name="description" content="xiyu999：比特币价格相对 200 日成本和全网链上平均成本、按波动率换算的指数，逐日更新。">
-<meta property="og:title" content="xiyu999 指数">
+<title>xiyu999比特币指数</title>
+<meta name="description" content="xiyu999比特币指数：比特币价格相对 200 日成本和全网链上平均成本、按波动率换算的指数，逐日更新。">
+<meta property="og:title" content="xiyu999比特币指数">
 <meta property="og:description" content="比特币链上成本指数：当前读数、关键价位、回测与超越黄金进度，每天自动更新。">
 <link rel="icon" href="/favicon.ico">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -36,6 +36,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,
 h1{font:800 clamp(34px,6vw,52px)/1.05 ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;margin:0;letter-spacing:-.02em}
 h2{font-size:clamp(22px,3vw,28px);line-height:1.2;margin:0 0 14px;text-wrap:balance}
 .sub{margin:6px 0 0;font-size:15px;opacity:.8}
+h1 .zh{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;letter-spacing:0}
 .seg{display:inline-flex;border:2px solid #121212;border-radius:10px;overflow:hidden}
 .seg button{font:600 15px -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;background:transparent;color:#121212;cursor:pointer}
 .seg button[aria-pressed=true]{background:#121212;color:var(--btc)}
@@ -289,7 +290,7 @@ details.code .cbar{margin:0 0 10px}
       <a class="xn-link" href="/">写作</a>
       <a class="xn-link" href="/archive">归档</a>
       <a class="xn-link" href="/about">关于</a>
-      <a class="xn-link" href="/xiyu999.html" aria-current="page">xiyu999</a>
+      <a class="xn-link" href="/xiyu999.html" aria-current="page">xiyu999比特币指数</a>
       <a class="xn-link" href="/pubkey.html">公钥</a>
     </div>
     <div class="xn-tools">
@@ -308,7 +309,7 @@ details.code .cbar{margin:0 0 10px}
     <a href="/"><i>01</i>写作</a>
     <a href="/archive"><i>02</i>归档</a>
     <a href="/about"><i>03</i>关于</a>
-    <a href="/xiyu999.html" aria-current="page"><i>04</i>xiyu999</a>
+    <a href="/xiyu999.html" aria-current="page"><i>04</i>xiyu999比特币指数</a>
     <a href="/pubkey.html"><i>05</i>公钥</a>
   </nav>
   <div class="xn-dt">
@@ -321,8 +322,8 @@ details.code .cbar{margin:0 0 10px}
 <div class="wrap">
   <div class="row">
     <div>
-      <h1>xiyu999</h1>
-      <p class="sub">比特币链上成本指数 · 截至 <span class="m d-asof"></span> 收盘（UTC）· <span id="src">内置数据</span></p>
+      <h1>xiyu999<span class="zh">比特币指数</span></h1>
+      <p class="sub">链上成本指数 · 截至 <span class="m d-asof"></span> 收盘（UTC）· <span id="src">读取中</span></p>
     </div>
     <div class="acts">
       <div class="seg" role="group" aria-label="解读方式">
@@ -335,8 +336,8 @@ details.code .cbar{margin:0 0 10px}
 
   <div class="hero">
     <div>
-      <div class="big m" id="val">0.97</div>
-      <span class="zone" id="zone">定投区</span>
+      <div class="big m" id="val">—</div>
+      <span class="zone" id="zone">…</span>
     </div>
     <div>
       <p class="say pro" id="say-pro"></p>
@@ -550,7 +551,7 @@ xiyu999 = np.exp(0.6 * (cost + value))</pre>
 <div class="wrap foot">
   <div><h3>数据</h3><p>Coin Metrics 社区版：价格、CapMVRVCur（换算链上平均成本），2012-07 至 <span class="m d-asof"></span>，逐日，按 UTC 日收盘计：前一天的数值在 Coin Metrics 发布后（通常北京时间上午）自动更新。金价用 PAXG，地上存量按约 22 万吨估算。接口 <a href="/api/xiyu999">/api/xiyu999</a>。</p></div>
   <div><h3>原理</h3><p><a href="/article/ahr999-xiyu999">ahr999 的估值线跑到了价格前面，于是我做了 xiyu999</a> · <a href="/">回到 xiyu.im</a></p></div>
-  <div><h3>声明</h3><p>这是指标读数，不是买卖建议。xiyu999 由 xiyu 设计。</p></div>
+  <div><h3>声明</h3><p>这是指标读数，不是买卖建议。xiyu999比特币指数由 xiyu 设计。</p></div>
 </div>
 </footer>
 
@@ -818,8 +819,8 @@ const drawCard=()=>{
  const INK='#121212',BTC='#f7931a',W=CW-PAD*2;
  ctx.fillStyle=BTC;ctx.fillRect(0,0,CW,CH);ctx.textBaseline='alphabetic';
  /* 标题 */
- ctx.fillStyle=INK;ctx.font=`800 92px ${MONO}`;ctx.fillText('xiyu999',PAD,150);
- ctx.globalAlpha=.78;ctx.font=`500 32px ${SANS}`;ctx.fillText(`比特币链上成本指数 · 截至 ${N.date} 收盘（UTC）`,PAD,204);ctx.globalAlpha=1;
+ ctx.fillStyle=INK;ctx.font=`800 92px ${MONO}`;ctx.fillText('xiyu999',PAD,150);{const tw=ctx.measureText('xiyu999').width;ctx.font=`800 84px ${SANS}`;ctx.fillText('比特币指数',PAD+tw+10,150)}
+ ctx.globalAlpha=.78;ctx.font=`500 32px ${SANS}`;ctx.fillText(`链上成本指数 · 截至 ${N.date} 收盘（UTC）`,PAD,204);ctx.globalAlpha=1;
  /* 大数字 */
  ctx.font=`800 300px ${MONO}`;if('letterSpacing' in ctx)ctx.letterSpacing='-12px';
  ctx.fillText(N.x.toFixed(2),PAD-8,500);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
@@ -863,7 +864,7 @@ $('share-btn').onclick=async()=>{
  const cv=drawCard();
  shareBlob=await new Promise(r=>cv.toBlob(r,'image/png'));
  const im=$('sh-img');if(im.dataset.url)URL.revokeObjectURL(im.dataset.url);im.dataset.url=URL.createObjectURL(shareBlob);im.src=im.dataset.url;
- im.alt=`xiyu999 ${NOW.date} 读数 ${NOW.x.toFixed(2)}，${ZN[zi(NOW.x)]}`;
+ im.alt=`xiyu999比特币指数 ${NOW.date} 读数 ${NOW.x.toFixed(2)}，${ZN[zi(NOW.x)]}`;
  $('sh-copy').hidden=!canCopy;$('sh-share').hidden=!canShare();
  shMsg.textContent=canCopy?'点"复制图片"，再到 X 发帖框粘贴。':'这个浏览器不能直接复制图片：用"保存图片"，或长按图片保存。';
  dlg.showModal();
@@ -937,10 +938,17 @@ try{const s=localStorage.getItem('xiyu999-mode');if(s)setMode(s)}catch(e){}
 
 $('copy').onclick=async()=>{const b=$('copy');try{await navigator.clipboard.writeText($('code').textContent);b.textContent='已复制'}catch(e){const r=document.createRange();r.selectNodeContents($('code'));const sl=getSelection();sl.removeAllRanges();sl.addRange(r);b.textContent='已选中，按 Ctrl+C'}setTimeout(()=>b.textContent='复制代码',1800)};
 
-render(EMBED,false);
+/* 先等线上数据（接口是全球缓存的静态结果，通常几百毫秒），别先画内置的旧数字再跳；
+   2.5 秒还没回来或接口出错，才用页面内置数据兜底 */
 if(location.protocol.startsWith('http')){
- fetch('/api/xiyu999').then(r=>r.ok?r.json():null).then(d=>{if(d&&d.now&&d.series&&d.series.length>1000&&d.series[0].length>=5&&d.now.date>=EMBED.now.date)render(d,true)}).catch(()=>{});
-}
+ let shown=false;
+ const fallback=()=>{if(!shown){shown=true;render(EMBED,false)}};
+ const timer=setTimeout(fallback,2500);
+ fetch('/api/xiyu999').then(r=>r.ok?r.json():null).then(d=>{
+  clearTimeout(timer);
+  if(d&&d.now&&d.series&&d.series.length>1000&&d.series[0].length>=5&&d.now.date>=EMBED.now.date){shown=true;render(d,true)}else fallback();
+ }).catch(()=>{clearTimeout(timer);fallback()});
+}else render(EMBED,false);
 }
 </script>
 </body>

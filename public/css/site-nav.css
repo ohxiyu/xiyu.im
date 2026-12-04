@@ -64,8 +64,8 @@ html.dark, :root[data-theme=dark] {
 .xn :is(a, button):focus-visible { outline: 3px solid var(--xn-on); outline-offset: 2px; }
 
 @media (max-width: 1024px) { .xn-in { padding: 0 28px; } }
-/* 五个链接时，平板宽度下横排放不下 ⌘K 提示，先把它收掉（搜索按钮本身保留） */
-@media (max-width: 900px) { .xn-kbd { display: none; } }
+/* 五个链接（含较长的「xiyu999比特币指数」）时，平板宽度下横排放不下：先收掉 ⌘K 提示和 since 2013（搜索按钮本身保留） */
+@media (max-width: 900px) { .xn-kbd, .xn-tag { display: none; } }
 @media (max-width: 768px) {
   .xn-in { padding: 0 20px; }
   .xn-bar { height: 67px; }

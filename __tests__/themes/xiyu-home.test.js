@@ -46,9 +46,9 @@ describe('xiyu 首页 Hero', () => {
 
   it('右边是 xiyu999 指数模块，链接到独立静态页', () => {
     render(<Hero posts={posts} postCount={12} />)
-    const card = screen.getByRole('link', { name: /xiyu999 指数/ })
+    const card = screen.getByRole('link', { name: /xiyu999比特币指数/ })
     expect(card).toHaveAttribute('href', '/xiyu999.html')
-    expect(global.fetch).toHaveBeenCalledWith('/api/xiyu999?fields=now')
+    expect(global.fetch).toHaveBeenCalledWith('/api/xiyu999/now')
   })
 
   it('左列带 Now · 最近在想', () => {

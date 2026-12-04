@@ -459,7 +459,9 @@ const nextConfig = {
     // 性能优化实验性功能
     optimizePackageImports: ['@heroicons/react', 'lodash']
   },
-  exportPathMap: function (
+  // 只在 EXPORT 静态导出时生效：这个选项和 app/ 目录（app/api/xiyu999）不能同时存在，
+  // 平常的 Vercel 构建不能带它
+  exportPathMap: isExport() ? function (
     defaultPathMap,
     { dev, dir, outDir, distDir, buildId }
   ) {
@@ -482,7 +484,7 @@ const nextConfig = {
       delete pages[resourcePath]
     }
     return pages
-  },
+  } : undefined,
   publicRuntimeConfig: {
     // 这里的配置既可以服务端获取到，也可以在浏览器端获取到
     THEMES: themes

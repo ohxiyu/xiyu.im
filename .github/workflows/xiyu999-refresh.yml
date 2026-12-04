@@ -1,9 +1,8 @@
 name: xiyu999 自动刷新
 
-# xiyu999 的数据接口是"按需拉取 + 缓存"（pages/api/xiyu999.js、lib/xiyu999/freshness.js）：
-# 没人访问时不会去 Coin Metrics 取数。这个定时任务定期访问一次接口，
-# 让新一天的数据在 Coin Metrics 发布后十几分钟内自动算好，不依赖有没有人打开页面。
-# 缓存还新鲜时访问只命中 CDN，不会多打上游。
+# xiyu999 的数据接口是静态生成 + 定时重建（ISR，app/api/xiyu999/）：结果全球共用一份，
+# 过期后由下一次请求在后台重建。这个定时任务定期访问一次，让新一天的数据在 Coin Metrics
+# 发布后尽快算好，不依赖有没有人打开页面。还没过期时访问只命中缓存，不会多打上游。
 on:
   schedule:
     # 北京时间 08:00–13:59：Coin Metrics 通常在这段时间发布前一天的数据，每 10 分钟一次
@@ -31,11 +30,11 @@ jobs:
           want=$(date -u -d yesterday +%F)
           got=''
           for attempt in 1 2 3; do
-            # 第一次访问可能拿到 CDN 里的旧结果，同时触发后台刷新；隔一会儿再读
+            # 第一次访问可能拿到旧结果，同时触发后台重建；隔一会儿再读
             curl -sS -o /dev/null --max-time 30 "$BASE" || true
-            curl -sS -o /dev/null --max-time 30 "$BASE?fields=now" || true
+            curl -sS -o /dev/null --max-time 30 "$BASE/now" || true
             sleep 25
-            got=$(curl -sS --max-time 30 "$BASE?fields=now" | jq -r '.now.date // empty' || true)
+            got=$(curl -sS --max-time 30 "$BASE/now" | jq -r '.now.date // empty' || true)
             echo "第 $attempt 次：接口最新 ${got:-未知}，应有 $want"
             if [ -n "$got" ] && [ ! "$got" \< "$want" ]; then
               echo "已是最新"

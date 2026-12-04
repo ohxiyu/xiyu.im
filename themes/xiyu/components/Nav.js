@@ -18,7 +18,7 @@ const LINKS = [
   { key: 'archive', href: '/archive', label: '归档' },
   { key: 'about', href: '/about', label: '关于' },
   // xiyu999 是 public/ 下的独立静态页，不走 Next 路由，用普通 <a> 整页跳转
-  { key: 'xiyu999', href: '/xiyu999.html', label: 'xiyu999', native: true },
+  { key: 'xiyu999', href: '/xiyu999.html', label: 'xiyu999比特币指数', native: true },
   // 公钥暴露检查，同样是 public/ 下的独立静态页
   { key: 'pubkey', href: '/pubkey.html', label: '公钥', native: true }
 ]
