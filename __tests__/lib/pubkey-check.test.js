@@ -87,6 +87,44 @@ describe('从输入里取公钥', () => {
   })
 })
 
+describe('一把私钥的全部形式', () => {
+  it('私钥 = 1：压缩 / 未压缩两种 P2PKH', () => {
+    const k = P.keySet(G)
+    const by = Object.fromEntries(k.items.map(i => [i.kind, i.address || i.scripthash]))
+    expect(by.p2pkh).toBe(A.p2pkh)
+    expect(by.p2wpkh).toBe(A.p2wpkh)
+    expect(by['p2sh-p2wpkh']).toBe(A.wrapped)
+    expect(by['p2pkh-u']).toBe('1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm')
+    // P2PK 的 scripthash 就是 sha256(21 <G> ac)，和 BIP173 的 P2WSH 示例同一个哈希
+    expect(by.p2pk).toBe(P.hexOf(P.decodeAddress('bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3').hash))
+  })
+
+  it('BIP86 测试向量', () => {
+    const k = P.keySet('02cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115')
+    expect(k.items.find(i => i.kind === 'p2tr').address).toBe(A.p2tr)
+  })
+
+  it('未压缩和压缩互转，创世公钥的压缩形式对得上', () => {
+    const g = P.KNOWN_P2PK['62e907b15cbf27d5425399ebf6f0fb50ebb88f18'].pubkey
+    const k = P.keySet(g)
+    expect(k.uncompressed).toBe(g)
+    expect(P.keySet(k.compressed).uncompressed).toBe(g)
+  })
+
+  it('不在曲线上的公钥报错', () => {
+    expect(P.parseItem('02' + '00'.repeat(32)).error).toMatch(/曲线/)
+  })
+})
+
+describe('静默支付地址', () => {
+  it('解出扫描公钥和花费公钥（BIP352 示例）', () => {
+    const r = P.parseItem('sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv')
+    expect(r.kind).toBe('sp')
+    expect(r.scan).toMatch(/^0[23][0-9a-f]{64}$/)
+    expect(r.spend).toMatch(/^0[23][0-9a-f]{64}$/)
+  })
+})
+
 describe('parseInput / formatBTC', () => {
   it('按空白和逗号拆、去重', () => {
     expect(P.parseInput(`${A.p2pkh}\n${A.p2wpkh}, ${A.p2pkh}；x`)).toEqual([A.p2pkh, A.p2wpkh, 'x'])
@@ -131,7 +169,7 @@ describe('checkAddress', () => {
     const f = fakeFetch({})
     const r = await P.checkAddress(A.p2wpkh, P.createClient({ fetch: f, mode: 'mempool' }))
     expect(r.status).toBe('unused')
-    expect(r.siblings.map(s => s.address).sort()).toEqual([A.p2pkh, A.wrapped].sort())
+    expect(r.related.map(s => s.address).sort()).toEqual([A.p2pkh, A.wrapped].sort())
     expect(f.calls.every(u => hostOf(u) === 'mempool.space')).toBe(true)
   })
 
@@ -209,9 +247,10 @@ describe('checkAddress', () => {
     expect(r.exposure.p2pk).toBe(true)
     expect(r.exposure.txid).toBe('4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b')
     expect(r.atRisk).toBe(5.7e9)
-    // 未压缩公钥没有 bc1q / 3 格式，不去查
-    expect(r.siblings).toEqual([])
-    expect(f.calls).toHaveLength(1)
+    // 同一把私钥的压缩形式也一起查：1FYPDC…、bc1q…、3…，加上 Taproot 和两种 P2PK
+    const kinds = r.related.map(x => x.kind).sort()
+    expect(kinds).toEqual(['p2pk', 'p2pk-u', 'p2pkh', 'p2sh-p2wpkh', 'p2tr', 'p2wpkh'])
+    expect(r.related.find(x => x.kind === 'p2pkh').address).toBe('1FYPDCP1uVnPgEE3gaDMbAApdv9XYX7Si5')
   })
 
   it('已知 P2PK 表里的公钥和 hash160 对得上', () => {
@@ -225,6 +264,73 @@ describe('checkAddress', () => {
     const r = await P.checkAddress(A.p2pkh, P.createClient({ fetch: f, mode: 'mempool' }))
     expect(r.status).toBe('safe')
     expect(r.notes.join('')).toMatch(/P2PK/)
+  })
+
+  it('输入公钥：查全部形式，P2PK 输出存在即公开，请求里不出现公钥本身', async () => {
+    const k = P.keySet(G)
+    const sh = k.items.find(i => i.kind === 'p2pk').scripthash
+    const f = fakeFetch({
+      [`/scripthash/${sh}`]: stats({ funded: 1, fundedSum: 50e8 }),
+      [`/scripthash/${sh}/txs`]: [{ txid: 'ee'.repeat(32), status: { confirmed: true, block_time: 1231469665 } }]
+    })
+    const r = await P.checkAddress(G, P.createClient({ fetch: f, mode: 'mempool' }))
+    expect(r.status).toBe('exposed')
+    expect(r.exposure.p2pk).toBe(true)
+    expect(r.atRisk).toBe(50e8)
+    expect(f.calls.some(u => u.includes(G.slice(2)))).toBe(false)
+  })
+
+  it('输入公钥：全没用过', async () => {
+    const f = fakeFetch({})
+    const r = await P.checkAddress(G, P.createClient({ fetch: f, mode: 'mempool' }))
+    expect(r.status).toBe('unused')
+    expect(r.related).toHaveLength(7)
+  })
+
+  it('静默支付地址不发请求，直接判为公开', async () => {
+    const f = fakeFetch({})
+    const r = await P.checkAddress('sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv', P.createClient({ fetch: f }))
+    expect(r.status).toBe('sp')
+    expect(r.pubkeys).toHaveLength(2)
+    expect(f.calls).toHaveLength(0)
+  })
+
+  it('BTC 上没花过，BCH 上花过：分叉链暴露', async () => {
+    const f = async url => {
+      const host = hostOf(url)
+      if (host === 'api.haskoin.com') {
+        return { ok: true, status: 200, json: async () => [{ confirmed: 0, unconfirmed: 0, received: 5e8, txs: 2 }, { confirmed: 0, unconfirmed: 0, received: 0, txs: 0 }] }
+      }
+      if (host === 'api.whatsonchain.com') return { ok: true, status: 200, json: async () => ({ result: [] }) }
+      if (url.endsWith(`/address/${A.p2pkh}`)) return { ok: true, status: 200, json: async () => stats({ funded: 1, fundedSum: 5e8 }) }
+      return { ok: true, status: 200, json: async () => stats() }
+    }
+    const r = await P.checkAddress(A.p2pkh, P.createClient({ fetch: f, mode: 'mempool', wait: async () => {} }), { forks: true })
+    expect(r.status).toBe('fork')
+    expect(r.forkHit[0].chain).toBe('bch')
+    expect(r.atRisk).toBe(5e8)
+  })
+
+  it('不勾分叉链时，1 开头地址提示没查', async () => {
+    const f = fakeFetch({ [`/address/${A.p2pkh}`]: stats({ funded: 1, fundedSum: 1e8 }) })
+    const r = await P.checkAddress(A.p2pkh, P.createClient({ fetch: f, mode: 'mempool' }))
+    expect(r.notes.join('')).toMatch(/分叉链/)
+    expect(f.calls.some(u => ['api.haskoin.com', 'api.whatsonchain.com'].includes(hostOf(u)))).toBe(false)
+  })
+
+  it('BSV：历史里有不在 UTXO 里的交易就算花过；UTXO 翻不完就判断不了', async () => {
+    const mk = (hist, un, unNext) => async url => {
+      if (url.endsWith('/confirmed/history')) return { ok: true, status: 200, json: async () => ({ result: hist.map(h => ({ tx_hash: h })) }) }
+      if (url.endsWith('/confirmed/unspent')) return { ok: true, status: 200, json: async () => ({ result: un.map(h => ({ tx_hash: h, value: 1 })), nextPageToken: unNext }) }
+      return { ok: true, status: 200, json: async () => [{ confirmed: 0, received: 0 }] }
+    }
+    const one = async (fn) => (await P.checkForks(P.createClient({ fetch: fn, wait: async () => {} }), [A.p2pkh])).find(x => x.chain === 'bsv')
+    expect((await one(mk(['a', 'b'], ['a']))).spent).toBe(true)
+    expect((await one(mk(['a'], ['a']))).spent).toBe(false)
+    expect((await one(mk(['a', 'b'], ['a'], 'next'))).spent).toBe(null)
+    // 404：这条链上没见过这个地址
+    const nf = async () => ({ ok: false, status: 404, json: async () => ({}) })
+    expect(await one(nf)).toMatchObject({ spent: false, txs: 0 })
   })
 
   it('无效地址不发请求', async () => {

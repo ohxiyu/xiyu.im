@@ -247,11 +247,11 @@
     }
     return out
   }
-  function bech32Decode (str) {
+  function bech32Decode (str, limit) {
     if (str !== str.toLowerCase() && str !== str.toUpperCase()) return null
     str = str.toLowerCase()
     var pos = str.lastIndexOf('1')
-    if (pos < 1 || pos + 7 > str.length || str.length > 90) return null
+    if (pos < 1 || pos + 7 > str.length || str.length > (limit || 90)) return null
     var hrp = str.slice(0, pos)
     var data = []
     for (var i = pos + 1; i < str.length; i++) {
@@ -279,7 +279,9 @@
     p2sh: 'P2SH · 3 开头',
     p2wpkh: 'P2WPKH · bc1q',
     p2wsh: 'P2WSH · bc1q（脚本）',
-    p2tr: 'Taproot · bc1p'
+    p2tr: 'Taproot · bc1p',
+    pubkey: '公钥',
+    sp: '静默支付 · sp1'
   }
 
   /** 解析主网地址。返回 { address, type, hash(Uint8Array) } 或 { error }。 */
@@ -372,6 +374,158 @@
     }
   }
 
+  /* ---------- secp256k1：只用到解压、点加和标量乘（BigInt，不涉及任何私钥） ---------- */
+  var B = function (x) { return BigInt(x) }
+  var ZERO = B(0), ONE = B(1), TWO = B(2), THREE = B(3), FOUR = B(4), SEVEN = B(7)
+  var EC_P = B('0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f')
+  var EC_N = B('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141')
+  var EC_G = [B('0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'), B('0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8')]
+  var mod = function (a, m) { var r = a % m; return r < ZERO ? r + m : r }
+  function modPow (b, e, m) {
+    var r = ONE
+    b = mod(b, m)
+    while (e > ZERO) {
+      if (e & ONE) r = (r * b) % m
+      b = (b * b) % m
+      e >>= ONE
+    }
+    return r
+  }
+  function modInv (a, m) {
+    var lm = ONE, hm = ZERO, low = mod(a, m), high = m
+    while (low > ONE) {
+      var q = high / low
+      var nm = hm - lm * q
+      var nw = high - low * q
+      hm = lm; high = low; lm = nm; low = nw
+    }
+    return mod(lm, m)
+  }
+  function pAdd (a, b) {
+    if (!a) return b
+    if (!b) return a
+    var l
+    if (a[0] === b[0]) {
+      if (mod(a[1] + b[1], EC_P) === ZERO) return null
+      l = mod(THREE * a[0] * a[0] * modInv(TWO * a[1], EC_P), EC_P)
+    } else {
+      l = mod((b[1] - a[1]) * modInv(b[0] - a[0], EC_P), EC_P)
+    }
+    var x = mod(l * l - a[0] - b[0], EC_P)
+    return [x, mod(l * (a[0] - x) - a[1], EC_P)]
+  }
+  function pMul (k, pt) {
+    var r = null
+    var a = pt
+    while (k > ZERO) {
+      if (k & ONE) r = pAdd(r, a)
+      a = pAdd(a, a)
+      k >>= ONE
+    }
+    return r
+  }
+  var bigOf = function (b) { return B('0x' + (hexOf(b) || '0')) }
+  var hex32 = function (n) { return n.toString(16).padStart(64, '0') }
+  /** x 坐标 → 偶数 y 的点 */
+  function liftX (x) {
+    if (x >= EC_P) return null
+    var c = mod(x * x * x + SEVEN, EC_P)
+    var y = modPow(c, (EC_P + ONE) / FOUR, EC_P)
+    if ((y * y) % EC_P !== c) return null
+    return [x, (y & ONE) ? EC_P - y : y]
+  }
+  /** 压缩（02/03）或未压缩（04）公钥 → 曲线上的点；不在曲线上返回 null */
+  function parsePoint (hex) {
+    if (!/^(0[23][0-9a-f]{64}|04[0-9a-f]{128})$/i.test(hex)) return null
+    var b = bytesOf(hex.toLowerCase())
+    if (b.length === 33) {
+      var p = liftX(bigOf(b.subarray(1)))
+      if (!p) return null
+      return b[0] === 3 ? [p[0], EC_P - p[1]] : p
+    }
+    var x = bigOf(b.subarray(1, 33))
+    var y = bigOf(b.subarray(33))
+    if (mod(y * y - x * x * x - SEVEN, EC_P) !== ZERO) return null
+    return [x, y]
+  }
+  var compressedHex = function (pt) { return ((pt[1] & ONE) ? '03' : '02') + hex32(pt[0]) }
+  var uncompressedHex = function (pt) { return '04' + hex32(pt[0]) + hex32(pt[1]) }
+  var utf8 = function (str) {
+    var out = new Uint8Array(str.length)
+    for (var i = 0; i < str.length; i++) out[i] = str.charCodeAt(i)
+    return out
+  }
+  function taggedHash (tag, msg) {
+    var th = sha256(utf8(tag))
+    return sha256(concat(th, th, msg))
+  }
+  /** BIP86：把这把公钥当 Taproot 内部公钥、只走密钥路径时的地址 */
+  function p2trAddress (pt) {
+    var P = liftX(pt[0])
+    var t = bigOf(taggedHash('TapTweak', bytesOf(hex32(pt[0]))))
+    if (t >= EC_N) return null
+    var Q = pAdd(P, pMul(t, EC_G))
+    return segwitEncode('bc', 1, bytesOf(hex32(Q[0])))
+  }
+  /** P2PK 输出（<公钥> OP_CHECKSIG）的 Esplora scripthash：查询时只发哈希，不发公钥本身 */
+  function p2pkScripthash (pub) {
+    return hexOf(sha256(concat(new Uint8Array([pub.length]), pub, new Uint8Array([0xac]))))
+  }
+
+  /**
+   * 同一把私钥能对应的全部输出形式。
+   * 一把私钥有压缩、未压缩两种公钥，各自又能做成不同的地址；任何一种公开了，其余的都等于公开。
+   */
+  function keySet (pubHex) {
+    var pt = parsePoint(pubHex)
+    if (!pt) return null
+    var c = bytesOf(compressedHex(pt))
+    var u = bytesOf(uncompressedHex(pt))
+    var a = addressesFromHash160(hash160(c))
+    return {
+      compressed: hexOf(c),
+      uncompressed: hexOf(u),
+      items: [
+        { kind: 'p2pkh', address: a.p2pkh },
+        { kind: 'p2wpkh', address: a.p2wpkh },
+        { kind: 'p2sh-p2wpkh', address: a['p2sh-p2wpkh'] },
+        { kind: 'p2pkh-u', address: base58check(0x00, hash160(u)) },
+        { kind: 'p2tr', address: p2trAddress(pt) },
+        { kind: 'p2pk', scripthash: p2pkScripthash(c) },
+        { kind: 'p2pk-u', scripthash: p2pkScripthash(u) }
+      ]
+    }
+  }
+
+  /* ---------- 静默支付地址（BIP352）：地址里直接放着扫描公钥和花费公钥 ---------- */
+  function decodeSilent (input) {
+    var a = String(input || '').trim()
+    var d = bech32Decode(a, 1023)
+    if (!d || d.hrp !== 'sp' || d.enc !== 'bech32m' || !d.data.length) return { address: a, error: '不是有效的静默支付地址' }
+    if (d.data[0] !== 0) return { address: a, error: '暂不支持的静默支付版本' }
+    var payload = convertBits(d.data.slice(1), 5, 8, false)
+    if (!payload || payload.length !== 66) return { address: a, error: '静默支付地址长度不对' }
+    var scan = hexOf(new Uint8Array(payload.slice(0, 33)))
+    var spend = hexOf(new Uint8Array(payload.slice(33)))
+    if (!parsePoint(scan) || !parsePoint(spend)) return { address: a, error: '静默支付地址里的公钥无效' }
+    return { kind: 'sp', address: a.toLowerCase(), scan: scan, spend: spend }
+  }
+
+  /** 输入框里的一项：地址、公钥（hex）或静默支付地址 */
+  function parseItem (input) {
+    var s = String(input || '').trim()
+    if (/^(0[23][0-9a-f]{64}|04[0-9a-f]{128})$/i.test(s)) {
+      var ks = keySet(s.toLowerCase())
+      if (!ks) return { address: s, error: '不是 secp256k1 曲线上的有效公钥' }
+      return { kind: 'pubkey', address: s.toLowerCase(), keys: ks }
+    }
+    if (/^tsp1/i.test(s)) return { address: s, error: '这是测试网地址，只支持主网' }
+    if (/^sp1/i.test(s)) return decodeSilent(s)
+    var d = decodeAddress(s)
+    if (!d.error) d.kind = 'address'
+    return d
+  }
+
   /* ---------- 数据源 ---------- */
   var PROVIDERS = {
     mempool: { id: 'mempool', name: 'mempool.space', api: 'https://mempool.space/api', web: 'https://mempool.space' },
@@ -398,27 +552,31 @@
     }
     var random = opts.random || Math.random
 
-    var getJSON = function (provider, path) {
+    var getJSON = function (name, url, allow404) {
       var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null
       var timer = ctl ? setTimeout(function () { ctl.abort() }, timeout) : null
-      return fetchImpl(provider.api + path, { signal: ctl ? ctl.signal : undefined, credentials: 'omit', referrerPolicy: 'no-referrer' })
+      return fetchImpl(url, { signal: ctl ? ctl.signal : undefined, credentials: 'omit', referrerPolicy: 'no-referrer' })
         .then(function (r) {
-          if (r.status === 429) throw new Error(provider.name + ' 限流了（429）')
-          if (!r.ok) throw new Error(provider.name + ' 返回 ' + r.status)
+          if (allow404 && r.status === 404) return null
+          if (r.status === 429) throw new Error(name + ' 限流了（429）')
+          if (!r.ok) throw new Error(name + ' 返回 ' + r.status)
           return r.json()
         })
         .finally(function () { if (timer) clearTimeout(timer) })
     }
 
-    /** 一个会话固定用一家，失败才换：同一个地址的几次请求不拆给两家 */
     return {
       providers: list,
+      /** 不走 Esplora 的固定接口（分叉链查询用），不做换源 */
+      raw: function (url, allow404) { return getJSON(url.replace(/^https?:\/\/([^/]+).*$/, '$1'), url, allow404) },
+      wait: opts.wait || function (ms) { return new Promise(function (r) { setTimeout(r, ms) }) },
+      /** 一个会话固定用一家，失败才换：同一个地址的几次请求不拆给两家 */
       session: function () {
         var order = list.slice()
         if (order.length > 1 && random() < 0.5) order.reverse()
         var idx = 0
         var get = function (path) {
-          return getJSON(order[idx], path).catch(function (e) {
+          return getJSON(order[idx].name, order[idx].api + path).catch(function (e) {
             if (idx + 1 < order.length) {
               idx++
               return get(path)
@@ -431,7 +589,72 @@
     }
   }
 
-  /* ---------- 检查一个地址 ---------- */
+  /* ---------- 分叉链：BCH（api.haskoin.com）、BSV（api.whatsonchain.com） ---------- */
+  var FORKS = {
+    bch: { name: 'BCH', host: 'api.haskoin.com', web: 'https://blockchair.com/bitcoin-cash/address/' },
+    bsv: { name: 'BSV', host: 'api.whatsonchain.com', web: 'https://whatsonchain.com/address/' }
+  }
+  var errText = function (e) { return e && e.message ? e.message : String(e) }
+
+  /**
+   * 只查 1 / 3 开头的地址：分叉时隔离见证还没在 BTC 上激活，bc1q / bc1p 在 BCH、BSV 上无从谈起。
+   * 每项：{ chain, address, spent: true|false|null（判断不了）, txs, error }
+   */
+  function checkForks (client, addrs) {
+    var out = []
+    if (!addrs.length) return Promise.resolve(out)
+    var bch = client.raw('https://api.haskoin.com/bch/address/balances?addresses=' + addrs.map(encodeURIComponent).join(','))
+      .then(function (arr) {
+        addrs.forEach(function (a, i) {
+          var b = (arr && arr[i]) || {}
+          var bal = (b.confirmed || 0) + (b.unconfirmed || 0)
+          out.push({ chain: 'bch', address: a, spent: (b.received || 0) > bal, txs: b.txs || 0 })
+        })
+      })
+      .catch(function (e) {
+        addrs.forEach(function (a) { out.push({ chain: 'bch', address: a, spent: null, error: errText(e) }) })
+      })
+    // WhatsOnChain 免费额度约每秒 3 次，超了回 429 且不带跨域头：逐个请求、中间停一下，失败再试一次
+    var woc = function (url) {
+      return client.wait(400)
+        .then(function () { return client.raw(url, true) })
+        .catch(function () { return client.wait(1500).then(function () { return client.raw(url, true) }) })
+    }
+    return bch.then(function () {
+      return addrs.reduce(function (p, a) {
+        return p.then(function () {
+          var base = 'https://api.whatsonchain.com/v1/bsv/main/address/' + encodeURIComponent(a)
+          var hist
+          return woc(base + '/confirmed/history')
+            .then(function (h) {
+              hist = h
+              // 404 = 这条链上从没见过这个地址
+              return h ? woc(base + '/confirmed/unspent') : null
+            })
+            .then(function (un) { return [hist, un] })
+            .then(function (r) {
+              if (!r[0]) {
+                out.push({ chain: 'bsv', address: a, spent: false, txs: 0 })
+                return
+              }
+              var hist = (r[0] && r[0].result) || []
+              var un = (r[1] && r[1].result) || []
+              var unSet = {}
+              un.forEach(function (u) { unSet[u.tx_hash] = true })
+              // 每个收款输出要么还在 UTXO 里、要么被花掉了：历史里出现了不在 UTXO 里的交易，就一定花过
+              var missing = hist.some(function (h) { return !unSet[h.tx_hash] })
+              var unComplete = !(r[1] && r[1].nextPageToken)
+              var histComplete = !(r[0] && r[0].nextPageToken)
+              var spent = unComplete ? (missing ? true : (histComplete ? false : null)) : null
+              out.push({ chain: 'bsv', address: a, spent: spent, txs: hist.length + (histComplete ? 0 : 1) })
+            })
+            .catch(function (e) { out.push({ chain: 'bsv', address: a, spent: null, error: errText(e) }) })
+        })
+      }, Promise.resolve())
+    }).then(function () { return out })
+  }
+
+  /* ---------- 检查一项 ---------- */
   var statsOf = function (j) {
     var c = j.chain_stats || {}
     var mp = j.mempool_stats || {}
@@ -443,6 +666,7 @@
       balance: (c.funded_txo_sum || 0) - (c.spent_txo_sum || 0) + (mp.funded_txo_sum || 0) - (mp.spent_txo_sum || 0)
     }
   }
+  var spentOf = function (st) { return st.spentChain + st.spentMempool > 0 }
 
   var MAX_PAGES = 5
 
@@ -478,107 +702,201 @@
     }
   }
 
-  /**
-   * 返回：
-   * { address, type, status, stats, exposure, siblings[], provider, notes[] }
-   * status：
-   *   unused   从没收过币
-   *   safe     哈希地址、从没花过、同密钥的其他格式也没花过
-   *   exposed  这个地址自己花过（含未确认）
-   *   sibling  自己没花过，但同一把密钥的另一种格式花过
-   *   taproot  bc1p，公钥本来就在地址里
-   */
-  function checkAddress (input, client) {
-    var dec = decodeAddress(input)
-    if (dec.error) return Promise.resolve({ address: dec.address || String(input).trim(), error: dec.error })
-    var s = client.session()
-    var address = dec.address
-    var res = { address: address, type: dec.type, typeLabel: TYPE_LABEL[dec.type], siblings: [], notes: [], exposure: null }
+  /** 关联形式里，哪一项让公钥公开了：花过（Taproot 除外），或者 P2PK 输出存在 */
+  var relExposed = function (r) {
+    if (r.kind === 'p2tr') return false
+    if (r.kind === 'p2pk' || r.kind === 'p2pk-u') return r.stats.funded > 0
+    return spentOf(r.stats)
+  }
 
-    var addSiblings = function (h160Bytes) {
-      var all = addressesFromHash160(h160Bytes)
-      var keys = Object.keys(all).filter(function (k) { return all[k] !== address })
-      return keys.reduce(function (p, k) {
+  /** 找到暴露那一项的证据交易 */
+  function evidenceOf (s, rel) {
+    if (rel.scripthash) {
+      return s.get('/scripthash/' + rel.scripthash + '/txs').then(function (txs) {
+        var t = txs[txs.length - 1] || txs[0]
+        return t ? { txid: t.txid, confirmed: !!(t.status && t.status.confirmed), time: t.status && t.status.block_time, pubkeys: [], p2pk: true } : null
+      })
+    }
+    return locateSpend(s, rel.address).then(exposureOf)
+  }
+
+  /**
+   * 检查一项输入（地址 / 公钥 / 静默支付地址）。
+   * opts.forks：同时查 BCH、BSV 上的花费。
+   * 返回 { address, type, status, stats, exposure, related[], forks[], atRisk, notes[], provider }
+   * status：
+   *   unused   链上没有任何记录
+   *   safe     哈希地址、没花过，同一把私钥的其他形式也没公开
+   *   exposed  这个地址自己花过（含未确认），或公钥本来就已知（创世区块等）
+   *   sibling  自己没花过，但同一把私钥的另一种形式公开了
+   *   fork     BTC 上都没公开，但在 BCH / BSV 上花过
+   *   taproot  bc1p，公钥本来就在地址里
+   *   sp       静默支付地址，公钥本来就在地址里
+   */
+  function checkAddress (input, client, opts) {
+    opts = opts || {}
+    var it = parseItem(input)
+    if (it.error) return Promise.resolve({ address: it.address || String(input).trim(), error: it.error })
+    if (it.kind === 'sp') {
+      return Promise.resolve({
+        address: it.address, type: 'sp', typeLabel: TYPE_LABEL.sp, status: 'sp',
+        pubkeys: [it.scan, it.spend], related: [], forks: [], notes: [], atRisk: 0, stats: null
+      })
+    }
+    var s = client.session()
+    var isKey = it.kind === 'pubkey'
+    var type = isKey ? 'pubkey' : it.type
+    var res = { address: it.address, type: type, typeLabel: TYPE_LABEL[type], related: [], forks: [], notes: [], exposure: null, stats: null }
+    var seen = {}
+    if (!isKey) seen[it.address] = true
+
+    var addRelated = function (items) {
+      return items.reduce(function (p, item) {
+        var key = item.address || item.scripthash
+        if (!key || seen[key]) return p
+        seen[key] = true
         return p.then(function () {
-          return s.get('/address/' + encodeURIComponent(all[k])).then(function (j) {
-            res.siblings.push({ type: k, address: all[k], stats: statsOf(j) })
+          var path = item.address ? '/address/' + encodeURIComponent(item.address) : '/scripthash/' + item.scripthash
+          return s.get(path).then(function (j) {
+            res.related.push({ kind: item.kind, address: item.address || null, scripthash: item.scripthash || null, stats: statsOf(j) })
           })
         })
       }, Promise.resolve())
     }
+    // 拿到一把单独的公钥，就把同一把私钥的全部形式都查一遍
+    var expandKey = function (pub) {
+      var ks = keySet(pub)
+      if (!ks) return null
+      res.keyForms = { compressed: ks.compressed, uncompressed: ks.uncompressed }
+      return addRelated(ks.items)
+    }
 
-    return s.get('/address/' + encodeURIComponent(address))
-      .then(function (j) {
-        res.stats = statsOf(j)
-        var spent = res.stats.spentChain + res.stats.spentMempool > 0
-        if (!spent) return null
-        return locateSpend(s, address).then(exposureOf)
-      })
-      .then(function (exp) {
-        var known = dec.type === 'p2pkh' ? KNOWN_P2PK[hexOf(dec.hash)] : null
-        if (known && !exp) {
-          exp = { txid: known.txid, confirmed: true, time: known.time, pubkeys: [known.pubkey], wrappedH160: null, p2pk: true }
-          res.knownWhy = known.why
-        }
-        res.exposure = exp
-        if (dec.type === 'p2tr') {
-          res.pubkeys = [hexOf(dec.hash)]
+    var chain = Promise.resolve()
+
+    if (isKey) {
+      res.pubkeys = [it.address]
+      chain = chain.then(function () { return expandKey(it.address) })
+    } else {
+      chain = chain
+        .then(function () { return s.get('/address/' + encodeURIComponent(it.address)) })
+        .then(function (j) {
+          res.stats = statsOf(j)
+          return spentOf(res.stats) ? locateSpend(s, it.address).then(exposureOf) : null
+        })
+        .then(function (exp) {
+          var known = it.type === 'p2pkh' ? KNOWN_P2PK[hexOf(it.hash)] : null
+          if (known && !exp) {
+            exp = { txid: known.txid, confirmed: true, time: known.time, pubkeys: [known.pubkey], wrappedH160: null, p2pk: true }
+            res.knownWhy = known.why
+          }
+          res.exposure = exp
+          if (it.type === 'p2tr') {
+            res.pubkeys = [hexOf(it.hash)]
+            return null
+          }
+          if (exp && exp.pubkeys.length === 1 && it.type !== 'p2wsh') return expandKey(exp.pubkeys[0])
+          if (exp && exp.pubkeys.length > 1) return null
+          if (it.type === 'p2pkh' || it.type === 'p2wpkh') return addRelated(objItems(addressesFromHash160(it.hash)))
+          if (it.type === 'p2sh' && exp && exp.wrappedH160) return addRelated(objItems(addressesFromHash160(bytesOf(exp.wrappedH160))))
+          if (it.type === 'p2sh' && !exp) {
+            res.notes.push('3 开头的地址只存脚本哈希，反推不出同一把密钥的 1 / bc1q 地址。如果这是隔离见证兼容地址（P2SH-P2WPKH），那两种格式要单独查。')
+          }
           return null
-        }
-        var uncompressed = exp && exp.pubkeys.length && exp.pubkeys.every(function (k) { return k.slice(0, 2) === '04' })
-        if (dec.type === 'p2pkh' && uncompressed) {
-          res.notes.push('这是未压缩公钥，只对应 1 开头这一种地址，没有 bc1q / 3 开头的格式。')
-          return null
-        }
-        if (dec.type === 'p2pkh' || dec.type === 'p2wpkh') return addSiblings(dec.hash)
-        if (dec.type === 'p2sh' && exp && exp.wrappedH160) return addSiblings(bytesOf(exp.wrappedH160))
-        if (dec.type === 'p2sh' && !exp) {
-          res.notes.push('3 开头的地址只存脚本哈希，反推不出同一把密钥的 1 / bc1q 地址。如果这是隔离见证兼容地址（P2SH-P2WPKH），那两种格式要单独查。')
+        })
+        .then(function () {
+          // 自己没花过、但兄弟地址花过：从兄弟地址拿到公钥，再把整把私钥的形式补全
+          if (res.exposure || it.type === 'p2tr') return null
+          var via = res.related.filter(relExposed)[0]
+          if (!via) return null
+          return evidenceOf(s, via).then(function (ev) {
+            res.exposure = ev
+            if (ev && ev.pubkeys.length === 1) return expandKey(ev.pubkeys[0])
+            return null
+          })
+        })
+    }
+
+    return chain
+      .then(function () {
+        if (isKey) {
+          var via = res.related.filter(relExposed)[0]
+          if (!via) return null
+          return evidenceOf(s, via).then(function (ev) { res.exposure = ev })
         }
         return null
+      })
+      .then(function () {
+        // 分叉链：只查 1 / 3 开头的形式
+        if (!opts.forks || it.type === 'p2tr') return null
+        var legacy = []
+        if (!isKey && (it.type === 'p2pkh' || it.type === 'p2sh')) legacy.push(it.address)
+        res.related.forEach(function (r) {
+          if (r.address && /^p2pkh|^p2sh/.test(r.kind) && legacy.indexOf(r.address) < 0) legacy.push(r.address)
+        })
+        res.forksChecked = true
+        return checkForks(client, legacy.slice(0, 4)).then(function (f) { res.forks = f })
       })
       .then(function () {
         var st = res.stats
-        var selfSpent = st.spentChain + st.spentMempool > 0
-        var sibSpent = res.siblings.filter(function (x) { return x.stats.spentChain + x.stats.spentMempool > 0 })
-        if (dec.type === 'p2tr') res.status = 'taproot'
+        var selfSpent = st ? spentOf(st) : false
+        var relHit = res.related.filter(relExposed)
+        var forkHit = res.forks.filter(function (f) { return f.spent === true })
+        var anyTx = (st && st.txCount > 0) ||
+          res.related.some(function (r) { return r.stats.txCount > 0 }) ||
+          res.forks.some(function (f) { return f.txs > 0 })
+
+        if (type === 'p2tr') res.status = 'taproot'
         else if (selfSpent || res.knownWhy) res.status = 'exposed'
-        else if (sibSpent.length) res.status = 'sibling'
-        else if (st.txCount === 0 && res.siblings.every(function (x) { return x.stats.txCount === 0 })) res.status = 'unused'
+        else if (relHit.length) res.status = isKey ? 'exposed' : 'sibling'
+        else if (forkHit.length) res.status = 'fork'
+        else if (isKey && res.related.some(function (r) { return r.kind === 'p2tr' && r.stats.txCount > 0 })) res.status = 'taproot'
+        else if (!anyTx) res.status = 'unused'
         else res.status = 'safe'
 
-        res.pending = st.spentMempool > 0 && st.spentChain === 0
-        // 公钥公开的状态下，同一把密钥下所有格式的余额都算"风险余额"
-        var exposedNow = res.status === 'exposed' || res.status === 'sibling' || res.status === 'taproot'
-        res.atRisk = exposedNow
-          ? st.balance + res.siblings.reduce(function (n, x) { return n + Math.max(0, x.stats.balance) }, 0)
-          : 0
+        if (relHit.length && !isKey) res.exposedVia = relHit[0]
+        if (relHit.length && isKey) res.exposedVia = relHit[0]
+        if (forkHit.length) res.forkHit = forkHit
+        res.pending = !!(st && st.spentMempool > 0 && st.spentChain === 0)
 
-        if (res.status === 'sibling') {
-          // 自己没花过，就去花过的那个兄弟地址上找暴露交易
-          return locateSpend(s, sibSpent[0].address).then(function (hit) {
-            res.exposure = exposureOf(hit)
-            res.exposedVia = sibSpent[0]
-          })
+        var bal = function (x) { return Math.max(0, x.stats.balance) }
+        var all = (st ? Math.max(0, st.balance) : 0) + res.related.reduce(function (n, r) { return n + bal(r) }, 0)
+        if (res.status === 'exposed' || res.status === 'sibling' || res.status === 'fork') res.atRisk = all
+        else if (res.status === 'taproot') {
+          res.atRisk = (st ? Math.max(0, st.balance) : 0) +
+            res.related.filter(function (r) { return r.kind === 'p2tr' }).reduce(function (n, r) { return n + bal(r) }, 0)
+        } else res.atRisk = 0
+
+        var legacyType = type === 'p2pkh' || type === 'p2sh' || type === 'pubkey' ||
+          res.related.some(function (r) { return /^p2pkh|^p2sh/.test(r.kind) })
+        var calm = res.status === 'safe' || res.status === 'unused'
+        if (calm && (type === 'p2pkh' || type === 'pubkey')) {
+          if (type === 'p2pkh') res.notes.push('如果这把钥匙在 2009–2011 年挖过矿，可能还有直接付给公钥的 P2PK 输出。那种输出没有地址，按地址查不到，这部分请当作已公开。')
         }
-        if (dec.type === 'p2pkh' && (res.status === 'safe' || res.status === 'unused')) {
-          res.notes.push('如果这把钥匙在 2009–2011 年挖过矿，可能还有直接付给公钥的 P2PK 输出。那种输出没有地址，按地址查不到，这部分请当作已公开。')
+        if (calm && legacyType && !res.forksChecked) {
+          res.notes.push('没查分叉链。如果你用这把私钥领过 BCH / BSV，公钥可能已经在那些链上公开了：勾选「同时查分叉链」再查一次。')
         }
-        if (res.status === 'exposed' && res.exposure && !res.exposure.pubkeys.length && dec.type !== 'p2tr') {
+        if (res.forks.some(function (f) { return f.spent === null })) {
+          res.notes.push('分叉链有一部分没能判断（查询失败或记录太多），结果不完整。')
+        }
+        if (res.status === 'fork' && forkHit.some(function (f) { return f.address[0] === '3' })) {
+          res.notes.push('3 开头的地址在 BCH 上被花过，有可能是 2019 年矿工回收误发到隔离见证地址的币，那种花费不会公开公钥。')
+        }
+        if (res.status === 'exposed' && res.exposure && !res.exposure.pubkeys.length && !res.exposure.p2pk && type !== 'p2tr') {
           res.notes.push('找到了支出交易，但没能从输入里解析出公钥（可能是非常规脚本）。')
         }
-        if (res.status === 'exposed' && !res.exposure) {
+        if (res.status === 'exposed' && !res.exposure && !isKey) {
           res.notes.push('这个地址花过币，但支出记录比较早，前 ' + (MAX_PAGES + 1) * 25 + ' 笔交易里没翻到。结论不变：公钥已经上链。')
         }
-        return null
-      })
-      .then(function () {
         res.provider = s.provider()
         return res
       })
       .catch(function (e) {
-        return { address: address, type: dec.type, typeLabel: TYPE_LABEL[dec.type], error: '查询失败：' + (e && e.message ? e.message : String(e)) }
+        return { address: it.address, type: type, typeLabel: TYPE_LABEL[type], error: '查询失败：' + errText(e) }
       })
+  }
+
+  var objItems = function (o) {
+    return Object.keys(o).map(function (k) { return { kind: k, address: o[k] } })
   }
 
   /** 从输入框文本里拆出地址：按空白、逗号、分号分隔，去重 */
@@ -610,14 +928,20 @@
     hexOf: hexOf,
     bytesOf: bytesOf,
     decodeAddress: decodeAddress,
+    parseItem: parseItem,
     addressesFromHash160: addressesFromHash160,
+    keySet: keySet,
+    parsePoint: parsePoint,
+    p2pkScripthash: p2pkScripthash,
     keysFromVin: keysFromVin,
     findSpend: findSpend,
     createClient: createClient,
+    checkForks: checkForks,
     checkAddress: checkAddress,
     parseInput: parseInput,
     formatBTC: formatBTC,
     PROVIDERS: PROVIDERS,
+    FORKS: FORKS,
     KNOWN_P2PK: KNOWN_P2PK,
     TYPE_LABEL: TYPE_LABEL
   }
