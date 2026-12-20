@@ -1,5 +1,5 @@
 /* ============================================================
-   站点导航 + 搜索：博客（themes/xiyu/components/Nav.js）和 /xiyu999.html、/pubkey.html 共用这一份。
+   站点导航 + 搜索：博客（themes/xiyu/components/Nav.js）和 /xiyu999.html 共用这一份。
    几边用同一套 class 和这份样式，切换页面时导航一像素都不动。
    改这里几边一起变；不要在 xiyu.css 或静态页里再覆盖 .xn-*。
 

@@ -257,18 +257,9 @@ shadcn 组件要用的字体已另起名为 `font-xiyu-serif` / `font-xiyu-mono`
 - 仓库 60 天没有提交时 GitHub 会暂停定时任务，到 Actions 页面重新启用即可。
 
 ### 16. 导航和搜索两边共用
-- 导航的结构（.xn-*）和样式 `public/css/site-nav.css` 由博客 `themes/xiyu/components/Nav.js` 与 `public/xiyu999.html`、`public/pubkey.html` 共用；改一处，另外两处的 HTML 结构（桌面链接和手机菜单）同步改，别在各自的 CSS 里覆盖 .xn-*。
+- 导航的结构（.xn-*）和样式 `public/css/site-nav.css` 由博客 `themes/xiyu/components/Nav.js` 与 `public/xiyu999.html` 共用；改一处，另一处的 HTML 结构（桌面链接和手机菜单）同步改，别在各自的 CSS 里覆盖 .xn-*。
 - 搜索面板是 `public/js/site-search.js`（原生 JS，两边同一份），数据来自 `/api/search-index`。
 - 导航高度固定、所有链接同一字重，当前页只换底色：切页面时导航不能有任何位移。
-
-### 18. 公钥暴露检查页（/pubkey.html）是纯前端
-- 和 xiyu999 一样是 `public/` 下的独立静态页，`/pubkey` 重定向过去，视觉沿用 xiyu999 那套。
-- 核心逻辑在 `public/js/pubkey-check.js`（地址解析、sha256 / ripemd160、bech32、secp256k1 解压与 BIP86 调整、同一把私钥的全部形式、从输入里取公钥、分叉链查询），`__tests__/lib/pubkey-check.test.js` 直接 require 它测。
-- 输入可以是地址、公钥（hex）或 sp1 静默支付地址。拿到公钥后会把压缩 / 未压缩、1 / bc1q / 3、BIP86 Taproot、两种 P2PK 全查一遍；P2PK 用 Esplora 的 `/scripthash/:sha256(script)` 查，**请求里不能出现公钥本身**（有测试盯着）。
-- 链上数据由浏览器直接请求 mempool.space / blockstream.info 的 Esplora 接口；分叉链是勾选才查，BCH 走 api.haskoin.com（一次批量），BSV 走 api.whatsonchain.com（每秒约 3 次的免费额度，超了回 429 且不带跨域头，所以逐个请求、间隔 400ms、失败重试一次）。
-- **不要加服务端代理、不要加统计脚本**：这页的卖点就是本站不经手用户的地址。
-- 不接受 xpub、助记词、私钥输入。
-- `KNOWN_P2PK` 只收公钥人尽皆知的个例（现在是创世区块），以 hash160 为键。
 
 ## 验证改动
 
