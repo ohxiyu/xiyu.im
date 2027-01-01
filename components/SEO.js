@@ -338,7 +338,7 @@ export const generateStructuredData = (
     '@type': 'Person',
     '@id': personId,
     name: author,
-    alternateName: ['西羽', 'xiyu'],
+    alternateName: ['xiyu'],
     url: createSiteUrl(siteUrl, 'about'),
     image: logoUrl,
     sameAs: options.sameAs?.length ? options.sameAs : undefined
@@ -385,7 +385,7 @@ export const generateStructuredData = (
       '@type': 'WebSite',
       '@id': websiteId,
       name: siteInfo?.title,
-      alternateName: ['xiyu.im', 'xiyu blog', '西羽博客'],
+      alternateName: ['xiyu.im', 'xiyu blog'],
       description: siteInfo?.description,
       url: siteUrl,
       inLanguage: options.language,

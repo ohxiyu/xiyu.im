@@ -68,7 +68,7 @@ describe('SEO structured data', () => {
           '@type': 'WebSite',
           name: 'Example Blog',
           url: 'https://example.com',
-          alternateName: expect.arrayContaining(['xiyu.im', '西羽博客'])
+          alternateName: expect.arrayContaining(['xiyu.im', 'xiyu blog'])
         }),
         expect.objectContaining({
           '@type': 'Blog',
